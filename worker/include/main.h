@@ -7,6 +7,19 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <commons/log.h>
+#include <commons/string.h>
+#include <commons/config.h>
+
+// #include "archivoEjemplo.h"
+
+#include "../../utils/include/conexion.h"
+#include "../../utils/include/config.h"
+#include "../../utils/include/leer_consola.h"
+#include "../../utils/include/logger.h"
+#include "../../utils/include/mensaje.h"
+#include "../../utils/include/operacion.h"
+#include "../../utils/include/paquete.h"
 
 // #include "archivoEjemplo.h"
 
