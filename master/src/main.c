@@ -49,5 +49,14 @@ int main(int argc, char* argv[]) {
     log_debug(logger, "Algoritmo a emplear: %s", algoritmo);
     log_debug(logger, "Tiempo de Aging: %d", tiempo_aging);
 
+
+
+    // pruebas
+    int master_fd = iniciar_servidor(puerto_escucha);
+    log_info(logger, "Master listo para recibir conexiones en el puerto %s", puerto_escucha);
+
+    int cliente_fd = esperar_cliente(master_fd);  // Hay que ver si esto funciona bien
+    log_info(logger, "Se ha conectado un cliente.");
+
     return 0;
 }
