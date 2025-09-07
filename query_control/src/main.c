@@ -42,5 +42,13 @@ int main(int argc, char* argv[]) {
     log_debug(logger, "IP: %s", ip_master);
     log_debug(logger, "PUERTO: %s", puerto_master);
 
+    // Nos conectamos a Master
+    conexion = crear_conexion(ip_master, puerto_master);
+    if (conexion == -1) {
+        log_error(logger, "No se pudo conectar a Master en %s:%s", ip_master, puerto_master);
+        exit(EXIT_FAILURE);
+    }
+    log_info(logger, "Conexión establecida con Master en %s:%s", ip_master, puerto_master);
+
     return 0;
 }
