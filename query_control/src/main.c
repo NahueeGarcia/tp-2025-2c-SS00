@@ -1,8 +1,6 @@
-#include <utils/hello.h>
-
-// Puedo comitear
+#include "../include/main.h"
 
 int main(int argc, char* argv[]) {
-    saludar("query_control");
+    saludar("main recibido");
     return 0;
 }
