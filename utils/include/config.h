@@ -6,7 +6,7 @@
 #include <commons/config.h>
 
 
-t_config* iniciar_config(const char* path);
+t_config* iniciar_config(char* path);
 
 
 #endif
