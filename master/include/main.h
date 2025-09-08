@@ -10,6 +10,7 @@
 #include <commons/log.h>
 #include <commons/string.h>
 #include <commons/config.h>
+#include <pthread.h>
 
 // #include "archivoEjemplo.h"
 
@@ -20,6 +21,8 @@
 #include "../../utils/include/mensaje.h"
 #include "../../utils/include/operacion.h"
 #include "../../utils/include/paquete.h"
+#include "../include/obtener_valores_config.h"
+
 
 // Las funciones que se declaren aca, se implementan en src/main.c
 // Por ejemplo:
