@@ -21,7 +21,8 @@
 #include "../../utils/include/mensaje.h"
 #include "../../utils/include/operacion.h"
 #include "../../utils/include/paquete.h"
-#include "../include/obtener_valores_config.h"
+#include "../../utils/include/obtener_valores_config.h"
+
 
 
 // Las funciones que se declaren aca, se implementan en src/main.c
