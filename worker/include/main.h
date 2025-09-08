@@ -20,6 +20,8 @@
 #include "../../utils/include/mensaje.h"
 #include "../../utils/include/operacion.h"
 #include "../../utils/include/paquete.h"
+#include "../../utils/include/obtener_valores_config.h"
+
 
 // #include "archivoEjemplo.h"
 
