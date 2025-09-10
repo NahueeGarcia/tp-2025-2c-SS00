@@ -28,16 +28,32 @@ int main(int argc, char* argv[]) {
     log_debug(logger, "RETARDO_ACCESO_BLOQUE: %d", retardo_acceso_bloque);
 
     // Iniciamos el servidor de escucha
-    int storage_fd = iniciar_servidor(puerto_escucha);
-    if (storage_fd == -1) {
+    int fd_escucha = iniciar_servidor(puerto_escucha);
+    if (fd_escucha == -1) {
         log_error(logger, "No se pudo iniciar el servidor de escucha en el puerto %s", puerto_escucha);
         exit(EXIT_FAILURE);
     }
     log_info(logger, "Servidor de escucha de Storage iniciado en el puerto %s", puerto_escucha);
 
     // Esperamos a que se conecte el cliente
-    int cliente_fd = esperar_cliente(storage_fd);
-    log_info(logger, "Se ha conectado un cliente.");
+    //int cliente_fd = esperar_cliente(fd_escucha);
+    //log_info(logger, "Se ha conectado un cliente.");
+
+
+    // Pruebas de conexion con hilos
+    void* imprimir_mensaje(void* arg) {
+        char* mensaje = (char*) arg;   // recibo argumento
+        printf("Hilo dice: %s\n", mensaje);
+    }
+
+    while (1) {
+        pthread_t thread;
+        int *fd_conexion_ptr = malloc(sizeof(int));
+        *fd_conexion_ptr = accept(fd_escucha, NULL, NULL);
+        pthread_create(&thread, NULL, (void*) imprimir_mensaje, "Logre que funcione un hilo");
+        log_info(logger, "Se ha conectado un cliente.");
+        pthread_detach(thread);
+    }
 
     return 0;
 }
