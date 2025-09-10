@@ -7,11 +7,12 @@
 #include <string.h>      // memset, strlen (si lo necesitás en otras funciones)
 #include <sys/types.h>   // Tipos de sockets
 #include <sys/socket.h>  // recv(), send(), estructuras y constantes de sockets
+#include <commons/log.h> // t_log y funciones de logging
 
 
 
 void* recibir_buffer(int* size, int socket_cliente);
 
-void recibir_mensaje(int socket_cliente);
+void recibir_mensaje(int socket_cliente, t_log* logger);
 
 #endif

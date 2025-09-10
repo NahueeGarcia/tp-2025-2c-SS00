@@ -15,6 +15,8 @@ void* serializar_paquete(t_paquete* paquete, int bytes)
 	return magic;
 }
 
+// Esta es maas completa para cuando tenga que enviar paquetes y tenga el swich en main
+/*
 void enviar_mensaje(char* mensaje, int socket_cliente)
 {
 	t_paquete* paquete = malloc(sizeof(t_paquete));
@@ -33,6 +35,15 @@ void enviar_mensaje(char* mensaje, int socket_cliente)
 
 	free(a_enviar);
 	eliminar_paquete(paquete);
+}
+*/
+
+// Versión simplificada para cuando solo envie mensajes (borrarla cuando implemente todo el swich)
+void enviar_mensaje(char* mensaje, int socket_cliente)
+{
+	int size = strlen(mensaje) + 1;
+    send(socket_cliente, &size, sizeof(int), 0);
+    send(socket_cliente, mensaje, size, 0);
 }
 
 
