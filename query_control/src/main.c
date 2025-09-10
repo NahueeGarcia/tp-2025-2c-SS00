@@ -37,6 +37,20 @@ int main(int argc, char* argv[]) {
     
     log_info(logger, "Query control listo y esperando...");
 
+
+
+    
+
+    // Prueba para ver si se pueden enviar mensajes
+
+    enviar_mensaje("Mando un mensaje desde query_control", conexion);
+
+
+    // Aca termina la prueba
+
+
+
+
     // Mantener proceso vivo
     while (1) {
         sleep(1);   // evita que consuma CPU al pedo
