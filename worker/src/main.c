@@ -55,6 +55,21 @@ int main(int argc, char* argv[]) {
     }
     log_info(logger, "Conexión exitosa al Storage en %s:%s", ip_storage, puerto_storage);
 
+
+
+    // Aca habria que programarle logica al worker, de momento solo mantiene vivo el proceso
+    
+    log_info(logger, "Worker listo y esperando...");
+
+    // Mantener proceso vivo
+    while (1) {
+        sleep(1);   // evita que consuma CPU al pedo
+    }
+
+    // Hasta aca es para que se quede vivo el modulo, programar mas tarde
+
+    
+
     // Cerramos conexiones y liberamos recursos antes de terminar
     close(socket_master);
     close(socket_storage);

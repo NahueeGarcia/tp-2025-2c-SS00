@@ -2,24 +2,37 @@
 
 int crear_conexion(char* ip, char* puerto)
 {
-	struct addrinfo hints, *server_info;
+    struct addrinfo hints, *server_info;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
 
-	memset(&hints, 0, sizeof(hints));
-	hints.ai_family = AF_INET;
-	hints.ai_socktype = SOCK_STREAM;
+    int res = getaddrinfo(ip, puerto, &hints, &server_info);
+    if (res != 0) {
+        fprintf(stderr, "getaddrinfo: %s\n", gai_strerror(res));
+        return -1;
+    }
 
-	getaddrinfo(ip, puerto, &hints, &server_info);
+    int fd_conexion = socket(server_info->ai_family,
+                             server_info->ai_socktype,
+                             server_info->ai_protocol);
+    if (fd_conexion == -1) {
+        perror("socket");
+        freeaddrinfo(server_info);
+        return -1;
+    }
 
-	int fd_conexion = socket(server_info->ai_family,
-                         server_info->ai_socktype,
-                         server_info->ai_protocol);
+    if (connect(fd_conexion, server_info->ai_addr, server_info->ai_addrlen) == -1) {
+        perror("connect");  // 👈 muestra "Connection refused" si no hay servidor
+        close(fd_conexion);
+        freeaddrinfo(server_info);
+        return -1;
+    }
 
-	connect(fd_conexion, server_info->ai_addr, server_info->ai_addrlen);
-
-	freeaddrinfo(server_info);
-
-	return fd_conexion;
+    freeaddrinfo(server_info);
+    return fd_conexion;
 }
+
 
 void liberar_conexion(int socket_cliente)
 {

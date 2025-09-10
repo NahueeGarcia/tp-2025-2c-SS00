@@ -23,16 +23,29 @@ int main(int argc, char* argv[]) {
     log_debug(logger, "Tiempo de Aging: %d", tiempo_aging);
 
     // Iniciamos servidor
-    int master_fd = iniciar_servidor(puerto_escucha);
+    int fd_escucha = iniciar_servidor(puerto_escucha);
     log_info(logger, "Master listo en puerto %s", puerto_escucha);
 
-    // Aceptamos un cliente (versión simple, sin hilos)
-    int cliente_fd = esperar_cliente(master_fd);
-    log_info(logger, "Se conectó un cliente con fd=%d", cliente_fd);
 
-    // Liberamos recursos antes de salir
-    close(cliente_fd);
-    close(master_fd);
+    // Pruebas de conexion con hilos
+    void* imprimir_mensaje(void* arg) {
+        char* mensaje = (char*) arg;   // recibo argumento
+        printf("Hilo dice: %s\n", mensaje);
+        return NULL;
+    }
+
+    while (1) {
+        pthread_t thread;
+        int *fd_conexion_ptr = malloc(sizeof(int));
+        *fd_conexion_ptr = esperar_cliente(fd_escucha);
+        pthread_create(&thread, NULL, (void*) imprimir_mensaje, "Logre que funcione un hilo");
+        log_info(logger, "Se ha conectado un cliente.");
+        pthread_detach(thread);
+    }
+
+
+    // nunca deberia llegar acá, pero por las dudas
+    close(fd_escucha);
     config_destroy(config);
     log_destroy(logger);
 

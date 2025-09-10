@@ -31,6 +31,21 @@ int main(int argc, char* argv[]) {
 
     log_info(logger, "Conexión establecida con Master en %s:%s", ip_master, puerto_master);
 
+
+
+    // Aca habria que programarle logica al worker, de momento solo mantiene vivo el proceso
+    
+    log_info(logger, "Query control listo y esperando...");
+
+    // Mantener proceso vivo
+    while (1) {
+        sleep(1);   // evita que consuma CPU al pedo
+    }
+
+    // Hasta aca es para que se quede vivo el modulo, programar mas tarde
+
+    
+
     // Cerrar conexión cuando termine
     close(conexion);
     config_destroy(config);
