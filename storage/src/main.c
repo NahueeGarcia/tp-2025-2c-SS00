@@ -35,25 +35,28 @@ int main(int argc, char* argv[]) {
     }
     log_info(logger, "Servidor de escucha de Storage iniciado en el puerto %s", puerto_escucha);
 
-    // Esperamos a que se conecte el cliente
-    //int cliente_fd = esperar_cliente(fd_escucha);
-    //log_info(logger, "Se ha conectado un cliente.");
 
-
-    // Pruebas de conexion con hilos
+    // Esta funcion se va a encargar de ver que hacer cuando se conecte un cliente
+    // Por ahora solo crea un hilo que imprime un mensaje
     void* imprimir_mensaje(void* arg) {
         char* mensaje = (char*) arg;   // recibo argumento
         printf("Hilo dice: %s\n", mensaje);
+        return NULL;
     }
 
     while (1) {
         pthread_t thread;
         int *fd_conexion_ptr = malloc(sizeof(int));
-        *fd_conexion_ptr = accept(fd_escucha, NULL, NULL);
+        *fd_conexion_ptr = esperar_cliente(fd_escucha);
         pthread_create(&thread, NULL, (void*) imprimir_mensaje, "Logre que funcione un hilo");
         log_info(logger, "Se ha conectado un cliente.");
         pthread_detach(thread);
     }
+
+    // nunca deberia llegar aca, pero por las dudas
+    close(fd_escucha);
+    config_destroy(config);
+    log_destroy(logger);
 
     return 0;
 }
