@@ -61,6 +61,12 @@ int main(int argc, char* argv[]) {
     
     log_info(logger, "Worker listo y esperando...");
 
+    // Mandamos un mensaje al master para comprobar la conexion y recepcion
+    enviar_mensaje("Mando un mensaje desde worker", socket_master);
+
+    // Mandamos un mensaje al storage para comprobar la conexion y recepcion
+    enviar_mensaje("Mando un mensaje desde worker", socket_storage);
+
     // Mantener proceso vivo
     while (1) {
         sleep(1);   // evita que consuma CPU al pedo

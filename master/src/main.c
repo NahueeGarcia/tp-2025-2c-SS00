@@ -28,19 +28,28 @@ int main(int argc, char* argv[]) {
 
 
     // Pruebas de conexion con hilos
-    void* imprimir_mensaje(void* arg) {
-        char* mensaje = (char*) arg;   // recibo argumento
-        printf("Hilo dice: %s\n", mensaje);
+    void* atender_cliente(void* arg) {
+        int socket_cliente = *(int*)arg;
+        free(arg);
+
+        while (1) {
+            recibir_mensaje(socket_cliente, logger);
+            // si querés, chequeá si el cliente cerró conexión y cortá el while
+        }
+
+        close(socket_cliente);
         return NULL;
     }
 
     while (1) {
-        pthread_t thread;
         int *fd_conexion_ptr = malloc(sizeof(int));
         *fd_conexion_ptr = esperar_cliente(fd_escucha);
-        pthread_create(&thread, NULL, (void*) imprimir_mensaje, "Logre que funcione un hilo");
-        log_info(logger, "Se ha conectado un cliente.");
+
+        pthread_t thread;
+        pthread_create(&thread, NULL, atender_cliente, fd_conexion_ptr);
         pthread_detach(thread);
+
+        log_info(logger, "Se ha conectado un cliente.");
     }
 
 

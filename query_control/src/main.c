@@ -32,24 +32,14 @@ int main(int argc, char* argv[]) {
     log_info(logger, "Conexión establecida con Master en %s:%s", ip_master, puerto_master);
 
 
-
     // Aca habria que programarle logica al worker, de momento solo mantiene vivo el proceso
     
     log_info(logger, "Query control listo y esperando...");
-
-
-
     
 
-    // Prueba para ver si se pueden enviar mensajes
+    // Envio mensaje para comprobar la conexion y recepcion con el master
 
     enviar_mensaje("Mando un mensaje desde query_control", conexion);
-
-
-    // Aca termina la prueba
-
-
-
 
     // Mantener proceso vivo
     while (1) {
