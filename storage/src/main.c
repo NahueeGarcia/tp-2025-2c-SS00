@@ -1,39 +1,31 @@
 #include "../include/main.h"
 
+config_storage* config;
+t_log* logger;
+
 int main(int argc, char* argv[]) {
 
     // Abrimos el config primero
-    t_config* config = iniciar_config("storage.config");
-
-    // Obtenemos el nivel de loggeo del config
-    char* log_level = obtener_string_config(config, "LOG_LEVEL", NULL);
-    t_log_level level_defined = log_level_from_string(log_level);
+    config = configuracion_storage();
 
     // Iniciamos el logger
-    t_log* logger = iniciar_logger("storage_logs.log", "STORAGE_LOGGER", true, level_defined);
-
-    // Obtenemos los demás datos del config
-    char* puerto_escucha       = obtener_string_config(config, "PUERTO_ESCUCHA", logger);
-    char* fresh_start          = obtener_string_config(config, "FRESH_START", logger);
-    char* punto_montaje        = obtener_string_config(config, "PUNTO_MONTAJE", logger);
-    int retardo_operacion      = obtener_int_config(config, "RETARDO_OPERACION", logger);
-    int retardo_acceso_bloque  = obtener_int_config(config, "RETARDO_ACCESO_BLOQUE", logger);
+    logger = iniciar_logger("storage_logs.log", "STORAGE_LOGGER", true, config->log_level);
 
     // Loggeamos los datos del config
-    log_debug(logger, "Valor de LOG_LEVEL: %s", log_level);
-    log_debug(logger, "PUERTO_ESCUCHA: %s", puerto_escucha);
-    log_debug(logger, "FRESH_START: %s", fresh_start);
-    log_debug(logger, "PUNTO_MONTAJE: %s", punto_montaje);
-    log_debug(logger, "RETARDO_OPERACION: %d", retardo_operacion);
-    log_debug(logger, "RETARDO_ACCESO_BLOQUE: %d", retardo_acceso_bloque);
+    log_debug(logger, "Valor de LOG_LEVEL: %s", config->log_level);
+    log_debug(logger, "PUERTO_ESCUCHA: %s", config->puerto_escucha);
+    log_debug(logger, "FRESH_START: %s", config->fresh_start);
+    log_debug(logger, "PUNTO_MONTAJE: %s", config->punto_montaje);
+    log_debug(logger, "RETARDO_OPERACION: %d", config->retardo_operacion);
+    log_debug(logger, "RETARDO_ACCESO_BLOQUE: %d", config->retardo_acceso_bloque);
 
     // Iniciamos el servidor de escucha
-    int fd_escucha = iniciar_servidor(puerto_escucha);
+    int fd_escucha = iniciar_servidor(config->puerto_escucha);
     if (fd_escucha == -1) {
-        log_error(logger, "No se pudo iniciar el servidor de escucha en el puerto %s", puerto_escucha);
+        log_error(logger, "No se pudo iniciar el servidor de escucha en el puerto %s", config->puerto_escucha);
         exit(EXIT_FAILURE);
     }
-    log_info(logger, "Servidor de escucha de Storage iniciado en el puerto %s", puerto_escucha);
+    log_info(logger, "Servidor de escucha de Storage iniciado en el puerto %s", config->puerto_escucha);
 
 
     void* atender_cliente(void* arg) {
@@ -62,9 +54,33 @@ int main(int argc, char* argv[]) {
 
     // nunca deberia llegar aca, pero por las dudas
     close(fd_escucha);
-    config_destroy(config);
+    destruir_config(config);
     log_destroy(logger);
 
     return 0;
 }
 
+config_storage* configuracion_storage(){
+    config_storage* config = malloc(sizeof(config_storage));
+    if (config == NULL) {
+        perror("malloc");
+        exit(EXIT_FAILURE);
+    }
+
+    config->config = iniciar_config("storage.config");
+    config->puerto_escucha = config_get_string_value(config->config, "PUERTO_ESCUCHA");
+    config->fresh_start = config_get_string_value(config->config, "FRESH_START");
+    config->punto_montaje = config_get_string_value(config->config, "PUNTO_MONTAJE");
+    config->retardo_operacion = config_get_int_value(config->config, "RETARDO_OPERACION");
+    config->retardo_acceso_bloque = config_get_int_value(config->config, "RETARDO_ACCESO_BLOQUE");
+
+    char* log_level_str = config_get_string_value(config->config, "LOG_LEVEL");
+    config->log_level = log_level_from_string(log_level_str);
+
+    return config;
+}
+
+void destruir_config(config_storage* config){
+    config_destroy(config->config);
+    free(config);
+}

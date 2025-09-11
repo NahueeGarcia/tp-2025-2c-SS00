@@ -22,11 +22,17 @@
 #include "../../utils/include/operacion.h"
 #include "../../utils/include/paquete.h"
 #include "../../utils/include/obtener_valores_config.h"
+#include "../../utils/include/estructuras.h"
 
+extern config_master* config;
+extern t_log* logger;
 
 
 // Las funciones que se declaren aca, se implementan en src/main.c
 // Por ejemplo:
 // void funcion_ejemplo_1();
+
+config_master* configuracion_master();
+void destruir_config(config_master* config);
 
 #endif

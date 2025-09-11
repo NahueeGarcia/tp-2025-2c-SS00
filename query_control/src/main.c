@@ -1,35 +1,30 @@
 #include "../include/main.h"
 
-int main(int argc, char* argv[]) {
-    // Abrimos config
-    t_config* config = iniciar_config("query_control.config");
+config_query_control* config;
+t_log* logger;
 
-    // Obtenemos nivel de log
-    char* log_level_str = obtener_string_config(config, "LOG_LEVEL", NULL);
-    t_log_level level_defined = log_level_from_string(log_level_str);
+int main(int argc, char* argv[]) {
+    //Iniciamos config
+    config = configuracion_query_control();
 
     // Iniciamos logger
-    t_log* logger = iniciar_logger("query_control_logs.log", "QUERY_CONTROL_LOGGER", true, level_defined);
-
-    // Leemos parámetros del config
-    char* ip_master = obtener_string_config(config, "IP_MASTER", logger);
-    char* puerto_master = obtener_string_config(config, "PUERTO_MASTER", logger);
+    logger = iniciar_logger("query_control_logs.log", "QUERY_CONTROL_LOGGER", true, config->log_level);
 
     // Logueamos datos
-    log_debug(logger, "Valor de LOG_LEVEL: %s", log_level_str);
-    log_debug(logger, "IP Master: %s", ip_master);
-    log_debug(logger, "Puerto Master: %s", puerto_master);
+    log_debug(logger, "Valor de LOG_LEVEL: %s", log_level_as_string(config->log_level));
+    log_debug(logger, "IP Master: %s", config->ip_master);
+    log_debug(logger, "Puerto Master: %s", config->puerto_master);
 
     // Conexión al Master
-    int conexion = crear_conexion(ip_master, puerto_master);
+    int conexion = crear_conexion(config->ip_master, config->puerto_master);
     if (conexion == -1) {
-        log_error(logger, "No se pudo conectar a Master en %s:%s", ip_master, puerto_master);
-        config_destroy(config);
+        log_error(logger, "No se pudo conectar a Master en %s:%s", config->ip_master, config->puerto_master);
+        destruir_config(config);
         log_destroy(logger);
         exit(EXIT_FAILURE);
     }
 
-    log_info(logger, "Conexión establecida con Master en %s:%s", ip_master, puerto_master);
+    log_info(logger, "Conexión establecida con Master en %s:%s", config->ip_master, config->puerto_master);
 
 
     // Aca habria que programarle logica al worker, de momento solo mantiene vivo el proceso
@@ -51,9 +46,30 @@ int main(int argc, char* argv[]) {
     
 
     // Cerrar conexión cuando termine
-    close(conexion);
-    config_destroy(config);
+    destruir_config(config);
     log_destroy(logger);
 
     return 0;
+}
+
+config_query_control* configuracion_query_control(){
+    config_query_control* config = malloc(sizeof(config_query_control));
+    if (config == NULL) {
+        perror("malloc");
+        exit(EXIT_FAILURE);
+    }
+
+    config->config = iniciar_config("query_control.config");
+    config->ip_master = config_get_string_value(config->config, "IP_MASTER");
+    config->puerto_master = config_get_string_value(config->config, "PUERTO_MASTER");
+
+    char* log_level_str = config_get_string_value(config->config, "LOG_LEVEL");
+    config->log_level = log_level_from_string(log_level_str);
+
+    return config;
+}
+
+void destruir_config(config_query_control* config){
+    config_destroy(config->config);
+    free(config);
 }

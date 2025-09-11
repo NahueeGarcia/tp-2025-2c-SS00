@@ -21,6 +21,10 @@
 #include "../../utils/include/operacion.h"
 #include "../../utils/include/paquete.h"
 #include "../../utils/include/obtener_valores_config.h"
+#include "../../utils/include/estructuras.h"
+
+extern config_worker* config;
+extern t_log* logger;
 
 
 // #include "archivoEjemplo.h"
@@ -28,5 +32,8 @@
 // Las funciones que se declaren aca, se implementan en src/main.c
 // Por ejemplo:
 // void funcion_ejemplo_1();
+
+config_worker* configuracion_worker();
+void destruir_config(config_worker* config);
 
 #endif

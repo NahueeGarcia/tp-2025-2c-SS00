@@ -1,59 +1,46 @@
 #include "../include/main.h"
 
+config_worker* config;
+t_log* logger;
+
 int main(int argc, char* argv[]) {
     // Abrimos config
-    t_config* config = iniciar_config("worker.config");
-
-    // Nivel de log
-    char* log_level_str = obtener_string_config(config, "LOG_LEVEL", NULL);
-    t_log_level level_defined = log_level_from_string(log_level_str);
+    config = configuracion_worker();
 
     // Iniciamos logger
-    t_log* logger = iniciar_logger("worker_logs.log", "WORKER_LOGGER", true, level_defined);
-
-    // Datos de conexión
-    char* ip_master     = obtener_string_config(config, "IP_MASTER", logger);
-    char* puerto_master = obtener_string_config(config, "PUERTO_MASTER", logger);
-    char* ip_storage    = obtener_string_config(config, "IP_STORAGE", logger);
-    char* puerto_storage= obtener_string_config(config, "PUERTO_STORAGE", logger);
-
-    // Datos de configuración interna
-    int tam_memoria     = obtener_int_config(config, "TAM_MEMORIA", logger);
-    int retardo_memoria = obtener_int_config(config, "RETARDO_MEMORIA", logger);
-    char* algoritmo     = obtener_string_config(config, "ALGORITMO_REEMPLAZO", logger);
-    char* path_scripts  = obtener_string_config(config, "PATH_SCRIPTS", logger);
+    t_log* logger = iniciar_logger("worker_logs.log", "WORKER_LOGGER", true, config->log_level);
 
     // Log datos obtenidos
-    log_debug(logger, "LOG_LEVEL: %s", log_level_str);
-    log_debug(logger, "IP_MASTER: %s", ip_master);
-    log_debug(logger, "PUERTO_MASTER: %s", puerto_master);
-    log_debug(logger, "IP_STORAGE: %s", ip_storage);
-    log_debug(logger, "PUERTO_STORAGE: %s", puerto_storage);
-    log_debug(logger, "TAM_MEMORIA: %d", tam_memoria);
-    log_debug(logger, "RETARDO_MEMORIA: %d", retardo_memoria);
-    log_debug(logger, "ALGORITMO_REEMPLAZO: %s", algoritmo);
-    log_debug(logger, "PATH_SCRIPTS: %s", path_scripts);
+    log_debug(logger, "LOG_LEVEL: %s", log_level_as_string(config->log_level));
+    log_debug(logger, "IP_MASTER: %s", config->ip_master);
+    log_debug(logger, "PUERTO_MASTER: %s", config->puerto_master);
+    log_debug(logger, "IP_STORAGE: %s", config->ip_storage);
+    log_debug(logger, "PUERTO_STORAGE: %s", config->puerto_storage);
+    log_debug(logger, "TAM_MEMORIA: %d", config->tam_memoria);
+    log_debug(logger, "RETARDO_MEMORIA: %d", config->retardo_memoria);
+    log_debug(logger, "ALGORITMO_REEMPLAZO: %s", config->algoritmo_reemplazo);
+    log_debug(logger, "PATH_SCRIPTS: %s", config->path_scripts);
 
     // Conexión al Master
-    int socket_master = crear_conexion(ip_master, puerto_master);
+    int socket_master = crear_conexion(config->ip_master, config->puerto_master);
     if (socket_master == -1) {
-        log_error(logger, "No se pudo conectar al Master en %s:%s", ip_master, puerto_master);
-        config_destroy(config);
+        log_error(logger, "No se pudo conectar al Master en %s:%s", config->ip_master, config->puerto_master);
+        destruir_config(config);
         log_destroy(logger);
         exit(EXIT_FAILURE);
     }
-    log_info(logger, "Conexión exitosa al Master en %s:%s", ip_master, puerto_master);
+    log_info(logger, "Conexión exitosa al Master en %s:%s", config->ip_master, config->puerto_master);
 
     // Conexión al Storage
-    int socket_storage = crear_conexion(ip_storage, puerto_storage);
+    int socket_storage = crear_conexion(config->ip_storage, config->puerto_storage);
     if (socket_storage == -1) {
-        log_error(logger, "No se pudo conectar al Storage en %s:%s", ip_storage, puerto_storage);
+        log_error(logger, "No se pudo conectar al Storage en %s:%s", config->ip_storage, config->puerto_storage);
         close(socket_master);
-        config_destroy(config);
+        destruir_config(config);
         log_destroy(logger);
         exit(EXIT_FAILURE);
     }
-    log_info(logger, "Conexión exitosa al Storage en %s:%s", ip_storage, puerto_storage);
+    log_info(logger, "Conexión exitosa al Storage en %s:%s", config->ip_storage, config->puerto_storage);
 
 
 
@@ -79,8 +66,36 @@ int main(int argc, char* argv[]) {
     // Cerramos conexiones y liberamos recursos antes de terminar
     close(socket_master);
     close(socket_storage);
-    config_destroy(config);
+    destruir_config(config);
     log_destroy(logger);
 
     return 0;
+}
+
+config_worker* configuracion_worker(){
+    config_worker* config = malloc(sizeof(config_worker));
+    if (config == NULL) {
+        perror("malloc");
+        exit(EXIT_FAILURE);
+    }
+
+    config->config = iniciar_config("worker.config");
+    config->ip_master = config_get_string_value(config->config, "IP_MASTER");
+    config->puerto_master = config_get_string_value(config->config, "PUERTO_MASTER");
+    config->ip_storage = config_get_string_value(config->config, "IP_STORAGE");
+    config->puerto_storage = config_get_string_value(config->config, "PUERTO_STORAGE");
+    config->tam_memoria = config_get_int_value(config->config, "TAM_MEMORIA");
+    config->retardo_memoria = config_get_int_value(config->config, "RETARDO_MEMORIA");
+    config->algoritmo_reemplazo = config_get_string_value(config->config, "ALGORITMO_REEMPLAZO");
+    config->path_scripts = config_get_string_value(config->config, "PATH_SCRIPTS");
+
+    char* log_level_str = config_get_string_value(config->config, "LOG_LEVEL");
+    config->log_level = log_level_from_string(log_level_str);
+
+    return config;
+}
+
+void destruir_config(config_worker* config){
+    config_destroy(config->config);
+    free(config);
 }

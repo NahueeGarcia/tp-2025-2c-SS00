@@ -1,0 +1,53 @@
+#ifndef ESTRUCTURAS_H
+#define ESTRUCTURAS_H
+
+#include <commons/log.h>
+#include <commons/string.h>
+#include <commons/config.h>
+#include <stdlib.h>
+#include <stdint.h>
+
+// -------CONFIGURACIONES----------
+typedef struct
+{
+    t_config* config;
+    char* ip_master;
+    char* puerto_master;
+    t_log_level log_level;
+} config_query_control;
+
+typedef struct
+{
+    t_config* config;
+    char* puerto_escucha; 
+    char* algoritmo_planificacion;
+    int tiempo_aging;
+    t_log_level log_level;
+} config_master;
+
+typedef struct
+{
+    t_config* config;
+    char* ip_master;
+    char* puerto_master;
+    char* ip_storage;
+    char* puerto_storage;
+    int tam_memoria;
+    int retardo_memoria;
+    char* algoritmo_reemplazo;
+    char* path_scripts;
+    t_log_level log_level;
+} config_worker;
+
+typedef struct
+{
+    t_config* config;
+    char* puerto_escucha;
+    char* fresh_start;
+    char* punto_montaje;
+    int retardo_operacion;
+    int retardo_acceso_bloque;
+    t_log_level log_level;
+} config_storage;
+
+#endif
