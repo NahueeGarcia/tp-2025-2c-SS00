@@ -12,7 +12,7 @@ int main(int argc, char* argv[]) {
     logger = iniciar_logger("storage_logs.log", "STORAGE_LOGGER", true, config->log_level);
 
     // Loggeamos los datos del config
-    log_debug(logger, "Valor de LOG_LEVEL: %s", config->log_level);
+    log_debug(logger, "Valor de LOG_LEVEL: %s", log_level_as_string(config->log_level));
     log_debug(logger, "PUERTO_ESCUCHA: %s", config->puerto_escucha);
     log_debug(logger, "FRESH_START: %s", config->fresh_start);
     log_debug(logger, "PUNTO_MONTAJE: %s", config->punto_montaje);

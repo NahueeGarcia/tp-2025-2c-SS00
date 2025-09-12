@@ -23,6 +23,8 @@
 #include "../../utils/include/obtener_valores_config.h"
 #include "../../utils/include/estructuras.h"
 
+#include <stdint.h>
+
 extern config_query_control* config;
 extern t_log* logger;
 
@@ -30,7 +32,7 @@ extern t_log* logger;
 // Por ejemplo:
 // void funcion_ejemplo_1();
 
-config_query_control* configuracion_query_control();
+config_query_control* configuracion_query_control(char* archivo_config);
 void destruir_config(config_query_control* config);
 
 #endif

@@ -4,8 +4,22 @@ config_query_control* config;
 t_log* logger;
 
 int main(int argc, char* argv[]) {
+    // Argumentos
+    if(argc != 4){
+        printf("Uso: %s [archivo_config] [archivo_query] [prioridad] \n", argv[0]);
+        return EXIT_FAILURE;
+    }
+
+    char* archivo_config = argv[1];
+    char* archivo_query = argv[2];
+    int prioridad = atoi(argv[3]);
+    if (prioridad < 0) {
+        printf("Error: la prioridad debe ser un número positivo.\n");
+        return EXIT_FAILURE;
+    }
+    
     //Iniciamos config
-    config = configuracion_query_control();
+    config = configuracion_query_control(archivo_config);
 
     // Iniciamos logger
     logger = iniciar_logger("query_control_logs.log", "QUERY_CONTROL_LOGGER", true, config->log_level);
@@ -52,14 +66,14 @@ int main(int argc, char* argv[]) {
     return 0;
 }
 
-config_query_control* configuracion_query_control(){
+config_query_control* configuracion_query_control(char* archivo_config){
     config_query_control* config = malloc(sizeof(config_query_control));
     if (config == NULL) {
         perror("malloc");
         exit(EXIT_FAILURE);
     }
 
-    config->config = iniciar_config("query_control.config");
+    config->config = iniciar_config(archivo_config);
     config->ip_master = config_get_string_value(config->config, "IP_MASTER");
     config->puerto_master = config_get_string_value(config->config, "PUERTO_MASTER");
 

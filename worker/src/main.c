@@ -4,8 +4,18 @@ config_worker* config;
 t_log* logger;
 
 int main(int argc, char* argv[]) {
+
+    // Argumentos
+    if(argc != 3){
+        printf("Uso: %s [archivo_config] [id_worker] \n", argv[0]);
+        return EXIT_FAILURE;
+    }
+
+    char* archivo_config = argv[1];
+    int id_worker = atoi(argv[2]);
+
     // Abrimos config
-    config = configuracion_worker();
+    config = configuracion_worker(archivo_config);
 
     // Iniciamos logger
     t_log* logger = iniciar_logger("worker_logs.log", "WORKER_LOGGER", true, config->log_level);
@@ -72,14 +82,14 @@ int main(int argc, char* argv[]) {
     return 0;
 }
 
-config_worker* configuracion_worker(){
+config_worker* configuracion_worker(char* archivo_config){
     config_worker* config = malloc(sizeof(config_worker));
     if (config == NULL) {
         perror("malloc");
         exit(EXIT_FAILURE);
     }
 
-    config->config = iniciar_config("worker.config");
+    config->config = iniciar_config(archivo_config);
     config->ip_master = config_get_string_value(config->config, "IP_MASTER");
     config->puerto_master = config_get_string_value(config->config, "PUERTO_MASTER");
     config->ip_storage = config_get_string_value(config->config, "IP_STORAGE");

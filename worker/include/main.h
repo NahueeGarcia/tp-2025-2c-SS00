@@ -33,7 +33,7 @@ extern t_log* logger;
 // Por ejemplo:
 // void funcion_ejemplo_1();
 
-config_worker* configuracion_worker();
+config_worker* configuracion_worker(char* archivo_config);
 void destruir_config(config_worker* config);
 
 #endif
