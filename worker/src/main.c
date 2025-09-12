@@ -1,7 +1,11 @@
 #include "../include/main.h"
+#include "../include/query_interpreter.h"
 
 config_worker* config;
 t_log* logger;
+
+// Lista global con todas las queries cargadas
+t_list* queries = NULL;
 
 int main(int argc, char* argv[]) {
 
@@ -70,8 +74,6 @@ int main(int argc, char* argv[]) {
     }
 
     // Hasta aca es para que se quede vivo el modulo, programar mas tarde
-
-    
 
     // Cerramos conexiones y liberamos recursos antes de terminar
     close(socket_master);
