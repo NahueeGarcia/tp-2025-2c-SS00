@@ -124,31 +124,31 @@ void separar_file_tag(const char* parametro, char** file, char** tag) {
 
 // Definir protocolo con Storage
 
-void create(char* file, char* tag, int tamanio){ 
+void worker_create(char* file, char* tag, int tamanio){ 
 }
 
-void truncate(char* file, char* tag, int tamanio){
+void worker_truncate(char* file, char* tag, int tamanio){
 }
 
-void write(char* file, char* tag, char* direccion_base, char* contenido){
+void worker_write(char* file, char* tag, char* direccion_base, char* contenido){
 }
 
-void read(char* file, char* tag, char* direccion_base, int tamanio){
+void worker_read(char* file, char* tag, char* direccion_base, int tamanio){
 }
 
-void tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino){
+void worker_tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino){
 }
 
-void commit(char* file, char* tag){
+void worker_commit(char* file, char* tag){
 }
 
-void flush(char* file, char* tag){
+void worker_flush(char* file, char* tag){
 }
 
-void delete(char* file, char* tag){
+void worker_delete(char* file, char* tag){
 }
 
-void end(){
+void worker_end(){
 }
 
 void ejecutar_instruccion(t_query_instruccion* query_instruccion){
@@ -161,7 +161,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion){
         separar_file_tag(parametro, &file, &tag);
         int tamanio = 0;
 
-        create(file, tag, tamanio);
+        worker_create(file, tag, tamanio);
 
         // Liberar memoria después de usar
         free(file);
@@ -183,7 +183,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion){
             printf("Tamanio no correspondiente \n");
         }
 
-        truncate(file, tag, tamanio);
+        worker_truncate(file, tag, tamanio);
 
         // Liberar memoria después de usar
         free(file);
@@ -199,7 +199,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion){
         char* direccion_base = list_get(query_instruccion->parametros, 1);
         char* contenido = list_get(query_instruccion->parametros, 2);
 
-        write(file, tag, direccion_base, contenido);
+        worker_write(file, tag, direccion_base, contenido);
 
         // Liberar memoria después de usar
         free(file);
@@ -216,7 +216,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion){
         char* tamanio_str = list_get(query_instruccion->parametros, 2);
         int tamanio = atoi(tamanio_str);
 
-        read(file, tag, direccion_base, tamanio);
+        worker_read(file, tag, direccion_base, tamanio);
 
         // Liberar memoria después de usar
         free(file);
@@ -236,7 +236,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion){
         separar_file_tag(origen, &file_origen, &tag_origen);
         separar_file_tag(destino, &file_destino, &tag_destino);
 
-        tag(file_origen, tag_origen, file_destino, tag_destino);
+        worker_tag(file_origen, tag_origen, file_destino, tag_destino);
 
         // Liberar memoria después de usar
         free(file_origen);
@@ -252,7 +252,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion){
         char* tag = NULL;
         separar_file_tag(parametro, &file, &tag);
 
-        commit(file, tag);
+        worker_commit(file, tag);
 
         // Liberar memoria después de usar
         free(file);
@@ -274,7 +274,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion){
         // }
         // Verificar que anteriormente se realizo el desalojo de la Query del Worker (para todos los File:Tag eventualmente modificados)
 
-        flush(file, tag);
+        worker_flush(file, tag);
 
         // Liberar memoria después de usar
         free(file);
@@ -288,7 +288,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion){
         char* tag = NULL;
         separar_file_tag(parametro, &file, &tag);
 
-        delete(file, tag);
+        worker_delete(file, tag);
 
         // Liberar memoria después de usar
         free(file);
@@ -297,7 +297,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion){
     }
 
     case END:{
-        end();
+        worker_end();
         break;
     }
     

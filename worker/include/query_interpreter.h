@@ -43,15 +43,15 @@ void cargar_query(t_query* query);
 t_query_instruccion* obtener_query_instruccion(char* path, uint64_t pc);
 void separar_file_tag(const char* parametro, char** file, char** tag);
 
-void create(char* file, char* tag, int tamanio);
-void truncate(char* file, char* tag, int tamanio);
-void write(char* file, char* tag, char* direccion_base, char* contenido);
-void read(char* file, char* tag, char* direccion_base, int tamanio);
-void tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino);
-void commit(char* file, char* tag);
-void flush(char* file, char* tag);
-void delete(char* file, char* tag);
-void end();
+void worker_create(char* file, char* tag, int tamanio);
+void worker_truncate(char* file, char* tag, int tamanio);
+void worker_write(char* file, char* tag, char* direccion_base, char* contenido);
+void worker_read(char* file, char* tag, char* direccion_base, int tamanio);
+void worker_tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino);
+void worker_commit(char* file, char* tag);
+void worker_flush(char* file, char* tag);
+void worker_delete(char* file, char* tag);
+void worker_end();
 
 void ejecutar_instruccion(t_query_instruccion* query_instruccion);
 
