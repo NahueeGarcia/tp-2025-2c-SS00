@@ -41,6 +41,8 @@ int main(int argc, char* argv[]) {
         return NULL;
     }
 
+    // prueba a ver si se sueb
+
     while (1) {
         int *fd_conexion_ptr = malloc(sizeof(int));
         *fd_conexion_ptr = esperar_cliente(fd_escucha);
