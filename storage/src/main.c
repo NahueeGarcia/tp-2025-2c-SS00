@@ -2,6 +2,8 @@
 
 config_storage* config;
 t_log* logger;
+int cant_workers = 0; // Contador de workers conectados (simulado)
+pthread_mutex_t mutex_workers = PTHREAD_MUTEX_INITIALIZER; // Mutex para el contador
 
 int main(int argc, char* argv[]) {
 
@@ -19,7 +21,7 @@ int main(int argc, char* argv[]) {
     log_debug(logger, "RETARDO_OPERACION: %d", config->retardo_operacion);
     log_debug(logger, "RETARDO_ACCESO_BLOQUE: %d", config->retardo_acceso_bloque);
 
-    
+
     // Inicializar estructura si corresponde
     if (strcmp(config->fresh_start, "TRUE") == 0) {
         inicializar_estructura(config->punto_montaje, logger);
@@ -47,10 +49,15 @@ int main(int argc, char* argv[]) {
         }
 
         close(socket_cliente);
+        pthread_mutex_lock(&mutex_workers);
+        cant_workers--;   // decrementamos al desconectarse
+        pthread_mutex_unlock(&mutex_workers);
+
         return NULL;
     }
 
     while (1) {
+
         int *fd_conexion_ptr = malloc(sizeof(int));
         *fd_conexion_ptr = esperar_cliente(fd_escucha);
 
@@ -58,7 +65,13 @@ int main(int argc, char* argv[]) {
         pthread_create(&thread, NULL, atender_cliente, fd_conexion_ptr);
         pthread_detach(thread);
 
-        log_info(logger, "Se ha conectado un cliente.");
+        pthread_mutex_lock(&mutex_workers);
+        cant_workers++;        // incrementamos al conectarse
+        int worker_id = cant_workers;   // Tengo que obtener el id de este worker (Todavia no se como asi que lo hardcodeo)
+        pthread_mutex_unlock(&mutex_workers);
+
+        log_info(logger, "Conexión de Worker: \"##Se conecta el Worker %d - Cantidad de Workers: %d\"",
+                 worker_id, cant_workers);
     }
 
     // nunca deberia llegar aca, pero por las dudas
