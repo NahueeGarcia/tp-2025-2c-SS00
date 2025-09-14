@@ -88,16 +88,31 @@ void inicializar_estructura(char* punto_montaje, t_log* logger) {
     fclose(meta);
     log_info(logger, "Creado %s", metadata);
 
-    // hard link lógico a block0000 (recomendado por enunciado)
+
+
+    // hard link lógico a block0000
     char logical0[512];
     snprintf(logical0, sizeof(logical0), "%s/000000.dat", logical_dir);
+
+    // Borrar si ya existe
+    unlink(logical0);
+
     if (link(block0, logical0) == -1) {
-        log_warning(logger, "No se pudo crear hard link (%s -> %s): %s. Se intenta symlink.", block0, logical0, strerror(errno));
+        log_warning(logger, "No se pudo crear hard link (%s -> %s): %s. Se intenta symlink.",
+                    block0, logical0, strerror(errno));
+
+        // Intentar symlink si está en otro FS
         if (symlink(block0, logical0) == -1) {
             log_error(logger, "No se pudo crear symlink tampoco: %s", strerror(errno));
             return;
         }
     }
+
+    log_info(logger, "Creado enlace lógico %s -> %s", logical0, block0);
+
+
+
+
     log_info(logger, "Creado enlace lógico %s -> %s", logical0, block0);
 
     log_info(logger, "Estructura creada correctamente");
