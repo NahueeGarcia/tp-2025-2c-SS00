@@ -23,6 +23,9 @@
 #include "../../utils/include/paquete.h"
 #include "../../utils/include/obtener_valores_config.h"
 #include "../../utils/include/estructuras.h"
+#include "inicializar_estructura.h"
+#include "atender_cliente.h"
+
 
 extern config_storage* config;
 extern t_log* logger;

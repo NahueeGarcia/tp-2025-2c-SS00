@@ -19,6 +19,19 @@ int main(int argc, char* argv[]) {
     log_debug(logger, "RETARDO_OPERACION: %d", config->retardo_operacion);
     log_debug(logger, "RETARDO_ACCESO_BLOQUE: %d", config->retardo_acceso_bloque);
 
+
+
+
+    // Inicializar estructura si corresponde   <--- Esto es lo que agregué
+    if (strcmp(config->fresh_start, "TRUE") == 0) {
+        inicializar_estructura(config->punto_montaje, logger);
+    } else {
+        log_info(logger, "Se mantiene la estructura existente en %s", config->punto_montaje);
+    }
+
+
+
+    
     // Iniciamos el servidor de escucha
     int fd_escucha = iniciar_servidor(config->puerto_escucha);
     if (fd_escucha == -1) {
@@ -40,8 +53,6 @@ int main(int argc, char* argv[]) {
         close(socket_cliente);
         return NULL;
     }
-
-    // prueba a ver si se sueb
 
     while (1) {
         int *fd_conexion_ptr = malloc(sizeof(int));
