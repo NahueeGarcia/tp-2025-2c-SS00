@@ -122,36 +122,110 @@ void separar_file_tag(const char* parametro, char** file, char** tag) {
 }
 
 
-// Definir protocolo con Storage
+// Definir protocolo con Storage y Master
+void worker_create(char* file, char* tag, int tamanio, int socket){ 
+    enviar_op_code(socket, OP_SOLICITAR_CREATE);
 
-void worker_create(char* file, char* tag, int tamanio){ 
+    t_buffer* buffer = crear_buffer();
+    buffer_add_string(buffer, file);
+    buffer_add_string(buffer, tag);
+    buffer_add_uint32(buffer, (uint32_t) tamanio);
+
+    enviar_buffer(socket, buffer);
+    destruir_buffer(buffer);
 }
 
-void worker_truncate(char* file, char* tag, int tamanio){
+void worker_truncate(char* file, char* tag, int tamanio, int socket){
+    enviar_op_code(socket, OP_SOLICITAR_TRUNCATE);
+
+    t_buffer* buffer = crear_buffer();
+    buffer_add_string(buffer, file);
+    buffer_add_string(buffer, tag);
+    buffer_add_uint32(buffer, (uint32_t) tamanio);
+
+    enviar_buffer(socket, buffer);
+    destruir_buffer(buffer);
 }
 
-void worker_write(char* file, char* tag, char* direccion_base, char* contenido){
+void worker_write(char* file, char* tag, char* direccion_base, char* contenido, int socket){
+    enviar_op_code(socket, OP_SOLICITAR_WRITE);
+
+    t_buffer* buffer = crear_buffer();
+    buffer_add_string(buffer, file);
+    buffer_add_string(buffer, tag);
+    buffer_add_string(buffer, direccion_base);
+    buffer_add_string(buffer, contenido);
+
+    enviar_buffer(socket, buffer);
+    destruir_buffer(buffer);
 }
 
-void worker_read(char* file, char* tag, char* direccion_base, int tamanio){
+void worker_read(char* file, char* tag, char* direccion_base, int tamanio, int socket){
+    enviar_op_code(socket, OP_SOLICITAR_READ);
+
+    t_buffer* buffer = crear_buffer();
+    buffer_add_string(buffer, file);
+    buffer_add_string(buffer, tag);
+    buffer_add_string(buffer, direccion_base);
+    buffer_add_uint32(buffer, (uint32_t) tamanio);
+
+    enviar_buffer(socket, buffer);
+    destruir_buffer(buffer);
 }
 
-void worker_tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino){
+void worker_tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino, int socket){
+    enviar_op_code(socket, OP_SOLICITAR_TAG);
+
+    t_buffer* buffer = crear_buffer();
+    buffer_add_string(buffer, file_origen);
+    buffer_add_string(buffer, tag_origen);
+    buffer_add_string(buffer, file_destino);
+    buffer_add_string(buffer, tag_destino);
+
+    enviar_buffer(socket, buffer);
+    destruir_buffer(buffer);
 }
 
-void worker_commit(char* file, char* tag){
+void worker_commit(char* file, char* tag, int socket){
+    enviar_op_code(socket, OP_INDICAR_COMMIT);
+
+    t_buffer* buffer = crear_buffer();
+    buffer_add_string(buffer, file);
+    buffer_add_string(buffer, tag);
+
+    enviar_buffer(socket, buffer);
+    destruir_buffer(buffer);
 }
 
-void worker_flush(char* file, char* tag){
+void worker_flush(char* file, char* tag, int socket){
+    enviar_op_code(socket, OP_SOLICITAR_FLUSH);
+
+    t_buffer* buffer = crear_buffer();
+    buffer_add_string(buffer, file);
+    buffer_add_string(buffer, tag);
+
+    enviar_buffer(socket, buffer);
+    destruir_buffer(buffer);
 }
 
-void worker_delete(char* file, char* tag){
+void worker_delete(char* file, char* tag, int socket){
+    enviar_op_code(socket, OP_SOLICITAR_DELETE);
+
+    t_buffer* buffer = crear_buffer();
+    buffer_add_string(buffer, file);
+    buffer_add_string(buffer, tag);
+
+    enviar_buffer(socket, buffer);
+    destruir_buffer(buffer);
 }
 
-void worker_end(){
+void worker_end(int socket){
+    enviar_op_code(socket, OP_NOTIFICAR_FIN_QUERY);
+
+    // Ver que más enviar
 }
 
-void ejecutar_instruccion(t_query_instruccion* query_instruccion){
+void ejecutar_instruccion(t_query_instruccion* query_instruccion, int socket_storage, int socket_master){
 
     switch( query_instruccion->instruccion ){
     case CREATE:{
@@ -161,7 +235,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion){
         separar_file_tag(parametro, &file, &tag);
         int tamanio = 0;
 
-        worker_create(file, tag, tamanio);
+        worker_create(file, tag, tamanio, socket_storage);
 
         // Liberar memoria después de usar
         free(file);
@@ -181,9 +255,10 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion){
         if( tamanio%config->tam_memoria != 0 ){
             // Ver que hacer en este caso
             printf("Tamanio no correspondiente \n");
+            break;
         }
 
-        worker_truncate(file, tag, tamanio);
+        worker_truncate(file, tag, tamanio, socket_storage);
 
         // Liberar memoria después de usar
         free(file);
@@ -199,7 +274,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion){
         char* direccion_base = list_get(query_instruccion->parametros, 1);
         char* contenido = list_get(query_instruccion->parametros, 2);
 
-        worker_write(file, tag, direccion_base, contenido);
+        worker_write(file, tag, direccion_base, contenido, socket_storage);
 
         // Liberar memoria después de usar
         free(file);
@@ -216,7 +291,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion){
         char* tamanio_str = list_get(query_instruccion->parametros, 2);
         int tamanio = atoi(tamanio_str);
 
-        worker_read(file, tag, direccion_base, tamanio);
+        worker_read(file, tag, direccion_base, tamanio, socket_storage);
 
         // Liberar memoria después de usar
         free(file);
@@ -236,7 +311,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion){
         separar_file_tag(origen, &file_origen, &tag_origen);
         separar_file_tag(destino, &file_destino, &tag_destino);
 
-        worker_tag(file_origen, tag_origen, file_destino, tag_destino);
+        worker_tag(file_origen, tag_origen, file_destino, tag_destino, socket_storage);
 
         // Liberar memoria después de usar
         free(file_origen);
@@ -252,7 +327,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion){
         char* tag = NULL;
         separar_file_tag(parametro, &file, &tag);
 
-        worker_commit(file, tag);
+        worker_commit(file, tag, socket_storage);
 
         // Liberar memoria después de usar
         free(file);
@@ -274,7 +349,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion){
         // }
         // Verificar que anteriormente se realizo el desalojo de la Query del Worker (para todos los File:Tag eventualmente modificados)
 
-        worker_flush(file, tag);
+        worker_flush(file, tag, socket_storage);
 
         // Liberar memoria después de usar
         free(file);
@@ -288,7 +363,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion){
         char* tag = NULL;
         separar_file_tag(parametro, &file, &tag);
 
-        worker_delete(file, tag);
+        worker_delete(file, tag, socket_storage);
 
         // Liberar memoria después de usar
         free(file);
@@ -297,7 +372,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion){
     }
 
     case END:{
-        worker_end();
+        worker_end(socket_master);
         break;
     }
     

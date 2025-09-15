@@ -7,6 +7,20 @@
 #include <stdlib.h>
 #include <stdint.h>
 
+// -------ENUMS---------
+typedef enum
+{
+    OP_SOLICITAR_CREATE,
+    OP_SOLICITAR_TRUNCATE,
+    OP_SOLICITAR_WRITE,
+    OP_SOLICITAR_READ,
+    OP_SOLICITAR_TAG,
+    OP_INDICAR_COMMIT,
+    OP_SOLICITAR_FLUSH,
+    OP_SOLICITAR_DELETE,
+    OP_NOTIFICAR_FIN_QUERY
+} t_op_code;
+
 // -------CONFIGURACIONES----------
 typedef struct
 {
