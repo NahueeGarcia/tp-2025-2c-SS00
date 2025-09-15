@@ -1,9 +1,14 @@
 #include "../include/atender_cliente.h"
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
+static int g_cantidad_workers =0;
+static pthread_mutex_t g_mutex_workers = PTHREAD_MUTEX_INITIALIZER;
 
-// Falta implementar
-void atender_cliente2(int socket_cliente, t_log* logger) {
+
+void atender_cliente(int socket_cliente, t_log* logger) {
     // Simulación: recibir un string y devolver "OK"
-    signal(SIGPIPE, SIG-IGN);
+    signal(SIGPIPE, SIG_IGN);
     pthread_mutex-lock(&g_mutex_workers);
     int cant_actual= ++g_cantidad_workers;
     pthread_mutex_unlock(&g_mutex_workers);
@@ -11,14 +16,18 @@ void atender_cliente2(int socket_cliente, t_log* logger) {
 
     //para varios mensajes por la misma conexion
     for(;;){
-    char buffer[128] = {0};
-    recv(socket_cliente, buffer, sizeof(buffer), 0);
-    log_info(logger, "Recibí mensaje: %s", buffer);
+        char buffer[128] = {0};
+        ssize_t leidos=recv(socket_cliente, buffer, sizeof(buffer)-1, 0);
+        if(leidos<=0) break;
+        buffer[leidos]='\0';
+        log_info(logger, "Recibí mensaje: %s", buffer);
 
-    char* respuesta = "OK";
-    send(socket_cliente, respuesta, strlen(respuesta) + 1, 0);
-    log_info(logger, "Respondí OK");
-    if(buffer[0] == '\0') break;
+        const char* respuesta = "OK";
+        if(send(socket_cliente, respuesta, strlen(respuesta) + 1, MSG_NOSIGNAL)<=0){
+            break;
+        }
+        log_info(logger, "Respondí OK");
+    
     }
     close(socket_cliente);
     pthread_mutex_lock(&g_mutex_workers);
