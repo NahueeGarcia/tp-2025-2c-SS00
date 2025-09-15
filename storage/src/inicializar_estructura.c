@@ -108,6 +108,74 @@ void inicializar_estructura(char* punto_montaje, t_log* logger) {
     }
 
     log_info(logger, "Creado enlace lógico %s -> %s", logical0, block0);
+    //leer FS_SIZE y BLOCK_SIZE del superblock
+    t_config* sb_cfg = config_create(superblock_path);
+    if (!sb_cfg) { log_error(logger, "No puedo leer %s", superblock_path); return; }
+    int FS_SIZE    = config_get_int_value(sb_cfg, "FS_SIZE");
+    int BLOCK_SIZE = config_get_int_value(sb_cfg, "BLOCK_SIZE");
+    config_destroy(sb_cfg);
 
+    if (FS_SIZE <= 0 || BLOCK_SIZE <= 0 || (FS_SIZE % BLOCK_SIZE) != 0) {
+        log_error(logger, "Superblock inválido (FS_SIZE=%d, BLOCK_SIZE=%d)", FS_SIZE, BLOCK_SIZE);
+        return;
+    }
+    int BLOCKS_QTY = FS_SIZE / BLOCK_SIZE;
+    //recrear bitmap como bitarray real con bit 0 = 1
+    size_t bm_bytes = (size_t)((BLOCKS_QTY + 7) / 8);
+    unsigned char* bm = calloc(1, bm_bytes);
+    if (!bm) { log_error(logger, "calloc bitmap"); return; }
+    bm[0] |= 0x01; // bloque 0 ocupado
+
+    int fd_bm = open(bitmap_path, O_CREAT | O_TRUNC | O_WRONLY, 0644);
+    if (fd_bm < 0) { log_error(logger, "open %s: %s", bitmap_path, strerror(errno)); free(bm); return; }
+    if (write_all(fd_bm, bm, bm_bytes) < 0) {
+        log_error(logger, "write %s: %s", bitmap_path, strerror(errno));
+        close(fd_bm); free(bm); return;
+    }
+    close(fd_bm);
+    free(bm);
+    log_info(logger, "Bitmap listo (%s) bytes=%zu, bit0=1", bitmap_path, bm_bytes);
+    
+    //crear bloques fijos con tamaños fijos 
+    char block_path[512];
+    for (int i = 0; i < BLOCKS_QTY; ++i) {
+        snprintf(block_path, sizeof(block_path), "%s/block%04d.dat", blocks_dir, i);
+        if (create_fixed_size_file(block_path, (size_t)BLOCK_SIZE) < 0) {
+            log_error(logger, "No se pudo crear %s: %s", block_path, strerror(errno));
+            return;
+        }
+    }
+    log_info(logger, "Creados %d bloques físicos en %s (BLOCK_SIZE=%d)", BLOCKS_QTY, blocks_dir, BLOCK_SIZE);
+
+    // rellenar block0000 con '0'
+    int fd0 = open(block0, O_WRONLY);
+    if (fd0 < 0) { log_error(logger, "open %s: %s", block0, strerror(errno)); return; }
+    char* zeros = malloc(BLOCK_SIZE);
+    if (!zeros) { log_error(logger, "malloc zeros"); close(fd0); return; }
+    memset(zeros, '0', (size_t)BLOCK_SIZE);
+    if (write_all(fd0, zeros, (size_t)BLOCK_SIZE) < 0) {
+        log_error(logger, "write %s: %s", block0, strerror(errno));
+        free(zeros); close(fd0); return;
+    }
+    free(zeros);
+    close(fd0);
+    //metadata de initial_file/BASE
+    FILE* meta_fix = fopen(metadata, "w");
+    if (!meta_fix) { log_error(logger, "fopen %s: %s", metadata, strerror(errno)); return; }
+    fprintf(meta_fix, "TAMAÑO=%d\nBLOCKS=[0]\nESTADO=COMMITED\n", BLOCK_SIZE);
+    fclose(meta_fix);
+    log_info(logger, "Metadata corregida en %s (size=%d, blocks=[0], estado=COMMITED)", metadata, BLOCK_SIZE);
+
+    //garantizar hard link 
+    struct stat st_l;
+    if (lstat(logical0, &st_l) == 0 && S_ISLNK(st_l.st_mode)) {
+        unlink(logical0);
+        if (link(block0, logical0) == -1) {
+            log_error(logger, "No se pudo forzar hard link (%s -> %s): %s", logical0, block0, strerror(errno));
+            return;
+        }
+        log_info(logger, "Reemplazado symlink por hard link %s -> %s", logical0, block0);
+    }
+    
     log_info(logger, "Estructura creada correctamente");
 }
