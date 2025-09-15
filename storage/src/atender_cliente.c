@@ -1,13 +1,14 @@
 #include "../include/atender_cliente.h"
 
 // Falta implementar
-void atender_cliente(int socket_cliente, t_log* logger) {
+void atender_cliente2(int socket_cliente, t_log* logger) {
     // Simulación: recibir un string y devolver "OK"
     signal(SIGPIPE, SIG-IGN);
     pthread_mutex-lock(&g_mutex_workers);
     int cant_actual= ++g_cantidad_workers;
     pthread_mutex_unlock(&g_mutex_workers);
     log_info(logger, "##Se conecta el Worker %d - Cantidad de Workers: %d", socket_cliente, cant_actual);
+
     //para varios mensajes por la misma conexion
     for(;;){
     char buffer[128] = {0};

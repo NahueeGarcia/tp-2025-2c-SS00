@@ -89,7 +89,6 @@ void inicializar_estructura(char* punto_montaje, t_log* logger) {
     log_info(logger, "Creado %s", metadata);
 
 
-
     // hard link lógico a block0000
     char logical0[512];
     snprintf(logical0, sizeof(logical0), "%s/000000.dat", logical_dir);
@@ -107,11 +106,6 @@ void inicializar_estructura(char* punto_montaje, t_log* logger) {
             return;
         }
     }
-
-    log_info(logger, "Creado enlace lógico %s -> %s", logical0, block0);
-
-
-
 
     log_info(logger, "Creado enlace lógico %s -> %s", logical0, block0);
 
