@@ -121,6 +121,13 @@ void separar_file_tag(const char* parametro, char** file, char** tag) {
     free(copia);
 }
 
+bool cuento_con_pags_necesarias_write(char* file, char* tag, char* direccion_base, char* contenido){
+    return false;
+}
+
+bool cuento_con_pags_necesarias_read(char* file, char* tag, char* direccion_base, int contenido){
+    return false;
+}
 
 // Definir protocolo con Storage y Master
 void worker_create(char* file, char* tag, int tamanio, int socket){ 
@@ -148,6 +155,13 @@ void worker_truncate(char* file, char* tag, int tamanio, int socket){
 }
 
 void worker_write(char* file, char* tag, char* direccion_base, char* contenido, int socket){
+
+    if(cuento_con_pags_necesarias_write(file, tag, direccion_base, contenido)){
+        // Escribo en memoria interna
+        return;
+    }
+
+    // Caso en el que no tengo   paginas suficientes en mi memoria interna -> Lo pido directamente en el storage
     enviar_op_code(socket, OP_SOLICITAR_WRITE);
 
     t_buffer* buffer = crear_buffer();
@@ -160,7 +174,14 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
     destruir_buffer(buffer);
 }
 
-void worker_read(char* file, char* tag, char* direccion_base, int tamanio, int socket){
+char* worker_read(char* file, char* tag, char* direccion_base, int tamanio, int socket){
+
+    if(cuento_con_pags_necesarias_read(file, tag, direccion_base, tamanio)){
+        // Leo desde memoria interna
+        return 0;
+    }
+
+    // Caso en el que no lo tengo en mi memoria interna -> Lo pido directamente en el storage
     enviar_op_code(socket, OP_SOLICITAR_READ);
 
     t_buffer* buffer = crear_buffer();
@@ -171,6 +192,12 @@ void worker_read(char* file, char* tag, char* direccion_base, int tamanio, int s
 
     enviar_buffer(socket, buffer);
     destruir_buffer(buffer);
+
+    t_buffer* respuesta = recibir_buffer(socket);
+    char* datos_leidos = buffer_read_string(respuesta);
+    destruir_buffer(respuesta);
+
+    return datos_leidos;
 }
 
 void worker_tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino, int socket){
@@ -291,11 +318,19 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int socket_sto
         char* tamanio_str = list_get(query_instruccion->parametros, 2);
         int tamanio = atoi(tamanio_str);
 
-        worker_read(file, tag, direccion_base, tamanio, socket_storage);
+        char* datos_leidos = worker_read(file, tag, direccion_base, tamanio, socket_storage);
+
+        //envio datos al master
+        enviar_op_code(socket_master, OP_ENVIAR_DATOS_LEIDOS);
+        t_buffer* buffer = crear_buffer();
+        buffer_add_string(buffer, datos_leidos);
+        enviar_buffer(socket_master, buffer);
 
         // Liberar memoria después de usar
+        destruir_buffer(buffer);
         free(file);
         free(tag);
+        free(datos_leidos);
         break;
     }
 

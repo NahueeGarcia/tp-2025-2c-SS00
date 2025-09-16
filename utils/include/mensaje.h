@@ -11,7 +11,7 @@
 
 
 
-void* recibir_buffer(int* size, int socket_cliente);
+void* recibir_buffer_mensaje(int* size, int socket_cliente);
 
 void recibir_mensaje(int socket_cliente, t_log* logger);
 

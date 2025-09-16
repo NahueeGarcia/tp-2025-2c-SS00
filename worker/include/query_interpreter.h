@@ -44,16 +44,19 @@ void cargar_query(t_query* query);
 t_query_instruccion* obtener_query_instruccion(char* path, uint64_t pc);
 void separar_file_tag(const char* parametro, char** file, char** tag);
 
+bool cuento_con_pags_necesarias_write(char* file, char* tag, char* direccion_base, char* contenido);
+bool cuento_con_pags_necesarias_read(char* file, char* tag, char* direccion_base, int tamanio);
+
 void worker_create(char* file, char* tag, int tamanio, int socket);
 void worker_truncate(char* file, char* tag, int tamanio, int socket);
 void worker_write(char* file, char* tag, char* direccion_base, char* contenido, int socket);
-void worker_read(char* file, char* tag, char* direccion_base, int tamanio, int socket);
+char* worker_read(char* file, char* tag, char* direccion_base, int tamanio, int socket);
 void worker_tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino, int socket);
 void worker_commit(char* file, char* tag, int socket);
 void worker_flush(char* file, char* tag, int socket);
 void worker_delete(char* file, char* tag, int socket);
 void worker_end(int socket);
 
-void ejecutar_instruccion(t_query_instruccion* query_instruccion);
+void ejecutar_instruccion(t_query_instruccion* query_instruccion, int socket_storage, int socket_master);
 
 #endif
