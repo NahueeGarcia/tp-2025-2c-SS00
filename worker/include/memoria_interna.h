@@ -27,6 +27,7 @@ typedef struct{
     char* file;
     char* tag;
     t_list* paginas;    // Lista t_pagina
+    int proximo_numero_pagina;
 } t_tabla_paginas;
 
 typedef struct
@@ -63,8 +64,12 @@ void marcar_pagina(t_pagina* pagina, bool modificada);
 // Algoritmo de reemplazo: elige página víctima según algoritmo
 t_pagina* elegir_pagina_victima(t_mem_interna* memoria_interna);
 
+t_tabla_paginas* obtener_tabla_paginas_victima(t_mem_interna* memoria_interna, t_pagina* pagina);
+
 // Reemplaza la página víctima por nueva página y actualiza la tabla
 void reemplazar_pagina(t_mem_interna* memoria_interna, char* file, char* tag, void* contenido);
+
+void liberar_tabla_paginas(void* elem);
 
 // Libera toda la memoria interna y tablas asociadas
 void liberar_memoria_interna(t_mem_interna* memoria_interna);
