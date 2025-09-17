@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <string.h>
 #include "../../utils/include/estructuras.h"
+#include <commons/temporal.h>
 
 extern int tamanio_pagina;
 extern config_worker* config;
@@ -20,7 +21,7 @@ typedef struct
     void* contenido;
     bool bit_uso;
     bool bit_modificado;
-    uint64_t timestamp;   // solo para LRU
+    t_temporal* timestamp;   // solo para LRU
 } t_pagina;
 
 typedef struct{
@@ -64,7 +65,7 @@ void marcar_pagina(t_pagina* pagina, bool modificada);
 // Algoritmo de reemplazo: elige página víctima según algoritmo
 t_pagina* elegir_pagina_victima(t_mem_interna* memoria_interna);
 
-t_tabla_paginas* obtener_tabla_paginas_victima(t_mem_interna* memoria_interna, t_pagina* pagina);
+t_tabla_paginas* obtener_tabla_paginas_victima(t_mem_interna* memoria_interna, t_pagina* victima);
 
 // Reemplaza la página víctima por nueva página y actualiza la tabla
 void reemplazar_pagina(t_mem_interna* memoria_interna, char* file, char* tag, void* contenido);

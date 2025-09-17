@@ -44,7 +44,7 @@ t_tabla_paginas* crear_tabla_paginas(t_mem_interna* memoria_interna, char* file,
 
     pag->bit_uso = 1;
     pag->bit_modificado = 0;
-    pag->timestamp = 0;
+    pag->timestamp = temporal_create();
 
     // Agregar página a la tabla
     list_add(tabla_paginas->paginas, pag);
@@ -85,7 +85,7 @@ void agregar_pagina(t_mem_interna* memoria_interna, char* file, char* tag, void*
         pag->contenido = memoria_interna->memoria_real + offset;
         pag->bit_uso = 1;
         pag->bit_modificado = 0;
-        pag->timestamp = 0;
+        pag->timestamp = temporal_create();
 
         list_add(tabla_pagina->paginas, pag);
         memcpy(pag->contenido, contenido, tamanio_pagina);
@@ -123,13 +123,28 @@ void marcar_pagina(t_pagina* pagina, bool modificada){
     pagina->bit_modificado = modificada;
 }
 
-// Algoritmo de reemplazo: elige página víctima según algoritmo
 t_pagina* elegir_pagina_victima(t_mem_interna* memoria_interna){
+    t_algoritmo_reemplazo algoritmo = memoria_interna->algoritmo_reemplazo;
+
+    if(algoritmo == LRU){
+        // TODO
+    }
+    else if(algoritmo == CLOCK_M){
+        // TODO
+    }
+
     return NULL;
 }
 
-t_tabla_paginas* obtener_tabla_paginas_victima(t_mem_interna* memoria_interna, t_pagina* pagina){
-    return NULL;
+t_tabla_paginas* obtener_tabla_paginas_victima(t_mem_interna* memoria_interna, t_pagina* victima){
+    if(!victima) return NULL;
+
+    bool buscar_tabla_paginas_victima(void* elem){
+        t_tabla_paginas* tabla = (t_tabla_paginas*) elem;
+        return obtener_pagina(tabla, victima->numero_pagina) != NULL;
+    }
+
+    return list_find(memoria_interna->tabla_paginas, buscar_tabla_paginas_victima);
 }
 
 // Reemplaza la página víctima por nueva página y actualiza la tabla
