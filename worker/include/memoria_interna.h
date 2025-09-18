@@ -62,6 +62,12 @@ t_pagina* obtener_pagina(t_tabla_paginas* tabla, int numero_pagina);
 // Marca una página como usada y opcionalmente modificada
 void marcar_pagina(t_pagina* pagina, bool modificada);
 
+bool pagina_mas_vieja(t_pagina* candidata, t_pagina* actual_victima);
+
+t_pagina* obtener_primer_pagina(t_list* lista_tablas);
+
+t_pagina* obtener_pagina_victima_clock_m(t_list* lista_tablas);
+
 // Algoritmo de reemplazo: elige página víctima según algoritmo
 t_pagina* elegir_pagina_victima(t_mem_interna* memoria_interna);
 

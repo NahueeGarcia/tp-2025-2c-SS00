@@ -123,17 +123,95 @@ void marcar_pagina(t_pagina* pagina, bool modificada){
     pagina->bit_modificado = modificada;
 }
 
-t_pagina* elegir_pagina_victima(t_mem_interna* memoria_interna){
-    t_algoritmo_reemplazo algoritmo = memoria_interna->algoritmo_reemplazo;
+bool pagina_mas_vieja(t_pagina* candidata, t_pagina* actual_victima){
+    return temporal_gettime(candidata->timestamp) > temporal_gettime(actual_victima->timestamp);
+}
 
-    if(algoritmo == LRU){
-        // TODO
-    }
-    else if(algoritmo == CLOCK_M){
-        // TODO
+t_pagina* obtener_primer_pagina(t_list* lista_tablas){
+    for(int i=0; i < list_size(lista_tablas); i++){
+        t_tabla_paginas* tabla_aux = list_get(lista_tablas, i);
+
+        for(int j=0; j < list_size(tabla_aux->paginas); j++){
+            t_pagina* pag = list_get(tabla_aux->paginas, j);
+            if( pag != NULL) return pag;
+        }
     }
 
     return NULL;
+}
+
+t_pagina* obtener_pagina_victima_clock_m(t_list* lista_tablas){
+    for(int i=0; i < list_size(lista_tablas); i++){
+        t_tabla_paginas* tabla = list_get(lista_tablas, i);
+
+        for(int j=0; j < list_size(tabla->paginas); j++){
+            t_pagina* pagina = list_get(tabla->paginas, j);
+
+            if(pagina != NULL && pagina->bit_uso == 0 && pagina->bit_modificado == 0){
+                return pagina;
+            }
+        }
+    }
+    return NULL; // Si no hay ninguna página en 0 0
+}
+
+
+t_pagina* elegir_pagina_victima(t_mem_interna* memoria_interna){
+    t_algoritmo_reemplazo algoritmo = memoria_interna->algoritmo_reemplazo;
+    t_pagina* victima = NULL;
+
+    if(algoritmo == LRU){
+        t_list* lista_tablas = memoria_interna->tabla_paginas;
+
+        // Agarro la primer pagina para luego comparar uno por uno
+        victima = obtener_primer_pagina(lista_tablas);
+        if(!victima) return NULL;
+
+        for(int i=0; i < list_size(lista_tablas); i++){
+            t_tabla_paginas* tabla_paginas_aux = list_get(lista_tablas, i);
+
+            for(int j=0; j < list_size(tabla_paginas_aux->paginas); j++){
+                t_pagina* pagina_aux = list_get(tabla_paginas_aux->paginas, j);
+
+                if( pagina_aux != NULL && pagina_mas_vieja(pagina_aux, victima)){
+                    victima = pagina_aux;
+                }   
+            }
+        }
+
+        return victima;
+    }
+    else if(algoritmo == CLOCK_M){
+        t_list* lista_tablas = memoria_interna->tabla_paginas;
+        // Pega una pasada a todas las paginas y trae a la primera que este en 0 0
+        // En caso de que no devuelve NULL
+        victima = obtener_pagina_victima_clock_m(lista_tablas);
+
+        if(victima == NULL){
+            // Buscamos al primero con uso = 0 modificado = 1
+            // Mientras vamos modificando el bit de uso de 1 a 0
+
+            for(int i=0; i < list_size(lista_tablas); i++){
+                t_tabla_paginas* tabla_paginas_aux = list_get(lista_tablas, i);
+
+                    for(int j=0; j < list_size(tabla_paginas_aux->paginas); j++){
+                        t_pagina* pagina_aux = list_get(tabla_paginas_aux->paginas, j);
+                        if(pagina_aux != NULL){
+                            if(pagina_aux->bit_uso == 1){
+                                pagina_aux->bit_uso = 0;
+                            }
+                            else if(pagina_aux->bit_uso == 0 && pagina_aux->bit_modificado == 1){
+                                victima = pagina_aux;
+                                return victima;
+                            }
+                        }       
+                    }
+            }
+
+        }
+    }
+
+    return victima;
 }
 
 t_tabla_paginas* obtener_tabla_paginas_victima(t_mem_interna* memoria_interna, t_pagina* victima){
