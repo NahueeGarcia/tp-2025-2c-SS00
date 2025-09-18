@@ -1,5 +1,5 @@
 ------> Query Control
-../query_control.config ../archivo_query 0
+../query_control.config archivo_query 0
 
 ------> Worker
 ../worker.config 1

@@ -1,7 +1,17 @@
 #include "../include/main.h"
+#include "../include/query_interpreter.h"
+#include "../include/memoria_interna.h"
 
 config_worker* config;
 t_log* logger;
+
+// Lista global con todas las queries cargadas
+t_list* queries = NULL;
+
+// Tamanio bloque del Storage, donde me lo pasará por handshake
+int tamanio_pagina;
+
+t_mem_interna* mem_interna;
 
 int main(int argc, char* argv[]) {
 
@@ -70,8 +80,6 @@ int main(int argc, char* argv[]) {
     }
 
     // Hasta aca es para que se quede vivo el modulo, programar mas tarde
-
-    
 
     // Cerramos conexiones y liberamos recursos antes de terminar
     close(socket_master);
