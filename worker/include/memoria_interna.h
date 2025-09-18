@@ -35,9 +35,10 @@ typedef struct
 {
     int tamanio_memoria;
     t_algoritmo_reemplazo algoritmo_reemplazo;
-    t_list* tabla_paginas;              // Lista t_tabla_paginas
-    void* memoria_real;                 // malloc de tamaño tamanio_memoria
-    int paginas_ocupadas;
+    t_list* tabla_paginas;                      // Lista t_tabla_paginas
+    void* memoria_real;                         // malloc de tamaño tamanio_memoria
+    int cantidad_frames;                        // tamanio_memoria / tamanio_pagina
+    bool* frames_libres;                        // array de flags: true = ocupado, false = libre
 } t_mem_interna;
 
 extern t_mem_interna* mem_interna;
@@ -59,9 +60,6 @@ t_tabla_paginas* obtener_tabla_paginas(t_mem_interna* memoria_interna, char* fil
 // Busca una página dentro de una tabla por número de página
 t_pagina* obtener_pagina(t_tabla_paginas* tabla, int numero_pagina);
 
-// Marca una página como usada y opcionalmente modificada
-void marcar_pagina(t_pagina* pagina, bool modificada);
-
 bool pagina_mas_vieja(t_pagina* candidata, t_pagina* actual_victima);
 
 t_pagina* obtener_primer_pagina(t_list* lista_tablas);
@@ -73,8 +71,10 @@ t_pagina* elegir_pagina_victima(t_mem_interna* memoria_interna);
 
 t_tabla_paginas* obtener_tabla_paginas_victima(t_mem_interna* memoria_interna, t_pagina* victima);
 
-// Reemplaza la página víctima por nueva página y actualiza la tabla
-void reemplazar_pagina(t_mem_interna* memoria_interna, char* file, char* tag, void* contenido);
+void enviar_a_storage(t_pagina* pagina);
+
+// Devuelve el frame que estaba usando la victima
+int liberar_frame_victima(t_mem_interna* memoria_interna, char* file, char* tag, void* contenido);
 
 void liberar_tabla_paginas(void* elem);
 
