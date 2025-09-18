@@ -2,6 +2,20 @@
 
 // Falta implementar
 void atender_cliente2(int socket_cliente, t_log* logger) {
+
+    // Handshake con el cliente (worker)
+    if (handshake_servidor(socket_cliente) != 0) {
+        log_error(logger, "Handshake fallido con un cliente. Cerrando conexión.");
+        close(socket_cliente);
+        pthread_mutex_lock(&mutex_workers);
+        cant_workers--;
+        pthread_mutex_unlock(&mutex_workers);
+        return NULL;
+    }
+
+    log_info(logger, "Handshake exitoso con cliente");
+
+    
     // Simulación: recibir un string y devolver "OK"
     signal(SIGPIPE, SIG-IGN);
     pthread_mutex-lock(&g_mutex_workers);
