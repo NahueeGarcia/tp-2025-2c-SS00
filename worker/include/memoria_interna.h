@@ -10,6 +10,9 @@
 extern int tamanio_pagina;
 extern config_worker* config;
 
+t_list* paginas_en_memoria = NULL;
+int puntero_clock = 0;
+
 typedef enum{
     LRU,
     CLOCK_M
@@ -19,6 +22,7 @@ typedef struct
 {
     int numero_pagina;
     void* contenido;
+    int frame;
     bool bit_uso;
     bool bit_modificado;
     t_temporal* timestamp;   // solo para LRU
@@ -51,6 +55,8 @@ t_mem_interna* iniciar_memoria_interna();
 // Crea una tabla de páginas para un File:Tag con la primera página
 t_tabla_paginas* crear_tabla_paginas(t_mem_interna* memoria_interna, char* file, char* tag, void* contenido);
 
+t_pagina* crear_pagina(t_tabla_paginas* tabla, t_mem_interna* memoria_interna, int frame, void* contenido);
+
 // Agrega una página a la tabla correspondiente (crea tabla si no existe)
 void agregar_pagina(t_mem_interna* memoria_interna, char* file, char* tag, void* contenido);
 
@@ -62,9 +68,7 @@ t_pagina* obtener_pagina(t_tabla_paginas* tabla, int numero_pagina);
 
 bool pagina_mas_vieja(t_pagina* candidata, t_pagina* actual_victima);
 
-t_pagina* obtener_primer_pagina(t_list* lista_tablas);
-
-t_pagina* obtener_pagina_victima_clock_m(t_list* lista_tablas);
+t_pagina* elegir_pagina_victima_clock_m();
 
 // Algoritmo de reemplazo: elige página víctima según algoritmo
 t_pagina* elegir_pagina_victima(t_mem_interna* memoria_interna);
@@ -74,7 +78,7 @@ t_tabla_paginas* obtener_tabla_paginas_victima(t_mem_interna* memoria_interna, t
 void enviar_a_storage(t_pagina* pagina);
 
 // Devuelve el frame que estaba usando la victima
-int liberar_frame_victima(t_mem_interna* memoria_interna, char* file, char* tag, void* contenido);
+int liberar_frame_victima(t_mem_interna* memoria_interna);
 
 void liberar_tabla_paginas(void* elem);
 

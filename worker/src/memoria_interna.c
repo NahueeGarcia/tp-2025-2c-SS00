@@ -53,10 +53,18 @@ t_tabla_paginas* crear_tabla_paginas(t_mem_interna* memoria_interna, char* file,
 
     // Crear la primera página
     t_pagina* pag = malloc(sizeof(t_pagina));
-    if (!pag) return NULL;
+    if(!pag){
+        free(tabla_paginas->file);
+        free(tabla_paginas->tag);
+        list_destroy(tabla_paginas->paginas);
+        free(tabla_paginas);
+        return NULL;
+    }
+
 
     pag->numero_pagina = tabla_paginas->proximo_numero_pagina++;
     pag->contenido = memoria_interna->memoria_real + frame * tamanio_pagina; // Apunta al frame libre
+    pag->frame = frame;
     pag->bit_uso = 1;
     pag->bit_modificado = 0;
     pag->timestamp = temporal_create();
@@ -64,97 +72,80 @@ t_tabla_paginas* crear_tabla_paginas(t_mem_interna* memoria_interna, char* file,
     // Agregar página a la tabla
     list_add(tabla_paginas->paginas, pag);
 
+    // Agregar página a la lista global
+    list_add(paginas_en_memoria, pag);
+
     // Copiar los datos al bloque de memoria interna
     memcpy(pag->contenido, contenido, tamanio_pagina);
 
     return tabla_paginas;
 }
 
-void agregar_pagina(t_mem_interna* memoria_interna, char* file, char* tag, void* contenido){
+t_pagina* crear_pagina(t_tabla_paginas* tabla, t_mem_interna* memoria_interna, int frame, void* contenido){
+    t_pagina* pag = malloc(sizeof(t_pagina));
+    if (!pag) return NULL;
 
+    pag->numero_pagina = tabla->proximo_numero_pagina++;
+    pag->contenido = memoria_interna->memoria_real + frame * tamanio_pagina;
+    pag->frame  = frame;
+    pag->bit_uso = true;
+    pag->bit_modificado = false;
+    pag->timestamp = temporal_create();
+
+    // Copiar contenido al frame físico
+    memcpy(pag->contenido, contenido, tamanio_pagina);
+
+    // Agregar a la tabla de páginas y a la lista global
+    list_add(tabla->paginas, pag);
+    list_add(paginas_en_memoria, pag);
+
+    // Marcar el frame como ocupado
+    memoria_interna->frames_libres[frame] = true;
+
+    return pag;
+}
+
+
+void agregar_pagina(t_mem_interna* memoria_interna, char* file, char* tag, void* contenido) {
     // Buscar tabla de páginas existente
-    bool buscar_tabla_paginas(void* elem){
+    bool buscar_tabla(void* elem) {
         t_tabla_paginas* tabla = (t_tabla_paginas*)elem;
         return strcmp(tabla->file, file) == 0 && strcmp(tabla->tag, tag) == 0;
     }
 
-    t_tabla_paginas* tabla_pagina = list_find(memoria_interna->tabla_paginas, buscar_tabla_paginas);
+    t_tabla_paginas* tabla = list_find(memoria_interna->tabla_paginas, buscar_tabla);
 
     // Si no existe la tabla, crearla
-    if(!tabla_pagina){
-        tabla_pagina = crear_tabla_paginas(memoria_interna, file, tag, contenido);
-        if(!tabla_pagina){
-            // Si no se pudo crear (memoria llena), intentar reemplazar
-            int frame = liberar_frame_victima(memoria_interna, file, tag, contenido);
-            if(frame == -1) return; // no se pudo agregar
+    if(!tabla){
+        tabla = malloc(sizeof(t_tabla_paginas));
+        if (!tabla) return;
 
-            // Crear la tabla con la primera página usando el frame liberado
-            tabla_pagina = malloc(sizeof(t_tabla_paginas));
-            tabla_pagina->file = strdup(file);
-            tabla_pagina->tag = strdup(tag);
-            tabla_pagina->paginas = list_create();
-            tabla_pagina->proximo_numero_pagina = 1;
+        tabla->file = strdup(file);
+        tabla->tag = strdup(tag);
+        tabla->paginas = list_create();
+        tabla->proximo_numero_pagina = 1;
 
-            t_pagina* pag = malloc(sizeof(t_pagina));
-            pag->numero_pagina = tabla_pagina->proximo_numero_pagina++;
-            pag->contenido = memoria_interna->memoria_real + frame * tamanio_pagina;
-            pag->bit_uso = 1;
-            pag->bit_modificado = 0;
-            pag->timestamp = temporal_create();
-
-            list_add(tabla_pagina->paginas, pag);
-            memcpy(pag->contenido, contenido, tamanio_pagina);
-
-            list_add(memoria_interna->tabla_paginas, tabla_pagina);
-        }else{
-            list_add(memoria_interna->tabla_paginas, tabla_pagina);
-        }
-        return;
+        // Agregar a la lista de tablas
+        list_add(memoria_interna->tabla_paginas, tabla);
     }
 
     // Buscar un frame libre
     int frame = -1;
     for (int i = 0; i < memoria_interna->cantidad_frames; i++) {
         if (!memoria_interna->frames_libres[i]) {
-            memoria_interna->frames_libres[i] = true;
             frame = i;
             break;
         }
     }
 
+    // Si no hay frame libre, liberar uno con el algoritmo de reemplazo
     if (frame == -1) {
-        frame = liberar_frame_victima(memoria_interna, file, tag, contenido);
-        if(frame == -1) return; // no se pudo agregar
-
-        // Crear la nueva página en el frame liberado
-        t_pagina* pag = malloc(sizeof(t_pagina));
-        pag->numero_pagina = tabla_pagina->proximo_numero_pagina++;
-        pag->contenido = memoria_interna->memoria_real + frame * tamanio_pagina;
-        pag->bit_uso = 1;
-        pag->bit_modificado = 0;
-        pag->timestamp = temporal_create();
-
-        list_add(tabla_pagina->paginas, pag);
-        memcpy(pag->contenido, contenido, tamanio_pagina);
-
-        memoria_interna->frames_libres[frame] = true;
+        frame = liberar_frame_victima(memoria_interna);
+        if (frame == -1) return; // No se pudo agregar
     }
 
-
-    // Crear la nueva página
-    t_pagina* pag = malloc(sizeof(t_pagina));
-    if (!pag) return;
-
-    pag->numero_pagina = tabla_pagina->proximo_numero_pagina++;
-    pag->contenido = memoria_interna->memoria_real + frame * tamanio_pagina;
-    pag->bit_uso = 1;
-    pag->bit_modificado = 0;
-    pag->timestamp = temporal_create();
-
-    list_add(tabla_pagina->paginas, pag);
-
-    // Copiar los datos al bloque de memoria interna
-    memcpy(pag->contenido, contenido, tamanio_pagina);
+    // Crear la nueva página en el frame encontrado/liberado
+    crear_pagina(tabla, memoria_interna, frame, contenido);
 }
 
 // Busca la tabla de páginas de un File:Tag, devuelve NULL si no existe
@@ -181,87 +172,74 @@ bool pagina_mas_vieja(t_pagina* candidata, t_pagina* actual_victima){
     return temporal_gettime(candidata->timestamp) > temporal_gettime(actual_victima->timestamp);
 }
 
-t_pagina* obtener_primer_pagina(t_list* lista_tablas){
-    for(int i=0; i < list_size(lista_tablas); i++){
-        t_tabla_paginas* tabla_aux = list_get(lista_tablas, i);
+// Le pega una sola pasada
+t_pagina* elegir_pagina_victima_clock_m(){
+    int n = list_size(paginas_en_memoria);
+    if (n == 0) return NULL;
 
-        for(int j=0; j < list_size(tabla_aux->paginas); j++){
-            t_pagina* pag = list_get(tabla_aux->paginas, j);
-            if( pag != NULL) return pag;
+    t_pagina* candidata_clase1 = NULL;
+
+    // Primera pasada desde puntero_clock hasta el final
+    for (int i = puntero_clock; i < n; i++) {
+        t_pagina* pag = list_get(paginas_en_memoria, i);
+
+        if (!pag) continue;
+
+        if (pag->bit_uso == 0 && pag->bit_modificado == 0){
+            puntero_clock = i + 1;
+            return pag; 
+        }
+        else if (pag->bit_uso == 0 && pag->bit_modificado == 1) {
+            if(!candidata_clase1) candidata_clase1 = pag;
+        }
+        else {
+            pag->bit_uso = 0;
         }
     }
 
-    return NULL;
-}
+    // Segunda pasada desde inicio hasta el puntero original
+    for (int i = 0; i < puntero_clock; i++) {
+        t_pagina* pag = list_get(paginas_en_memoria, i);
 
-t_pagina* obtener_pagina_victima_clock_m(t_list* lista_tablas){
-    for(int i=0; i < list_size(lista_tablas); i++){
-        t_tabla_paginas* tabla = list_get(lista_tablas, i);
+        if (!pag) continue;
 
-        for(int j=0; j < list_size(tabla->paginas); j++){
-            t_pagina* pagina = list_get(tabla->paginas, j);
-
-            if(pagina != NULL && pagina->bit_uso == 0 && pagina->bit_modificado == 0){
-                return pagina;
-            }
+        if (pag->bit_uso == 0 && pag->bit_modificado == 0) {
+            puntero_clock = i + 1;
+            return pag;
+        }
+        else if (pag->bit_uso == 0 && pag->bit_modificado == 1) {
+            if(!candidata_clase1) candidata_clase1 = pag;
+        }
+        else {
+            pag->bit_uso = 0;
         }
     }
-    return NULL; // Si no hay ninguna página en 0 0
-}
 
+    // Si no encontramos clase 0, devolvemos clase 1
+    return candidata_clase1;
+}
 
 t_pagina* elegir_pagina_victima(t_mem_interna* memoria_interna){
     t_algoritmo_reemplazo algoritmo = memoria_interna->algoritmo_reemplazo;
     t_pagina* victima = NULL;
 
     if(algoritmo == LRU){
-        t_list* lista_tablas = memoria_interna->tabla_paginas;
+        for(int i=0; i < list_size(paginas_en_memoria); i++){
+            t_pagina* pagina_aux = list_get(paginas_en_memoria, i);
 
-        // Agarro la primer pagina para luego comparar uno por uno
-        victima = obtener_primer_pagina(lista_tablas);
-        if(!victima) return NULL;
-
-        for(int i=0; i < list_size(lista_tablas); i++){
-            t_tabla_paginas* tabla_paginas_aux = list_get(lista_tablas, i);
-
-            for(int j=0; j < list_size(tabla_paginas_aux->paginas); j++){
-                t_pagina* pagina_aux = list_get(tabla_paginas_aux->paginas, j);
-
-                if( pagina_aux != NULL && pagina_mas_vieja(pagina_aux, victima)){
-                    victima = pagina_aux;
-                }   
-            }
+            if(pagina_aux != NULL && pagina_mas_vieja(pagina_aux, victima)){
+                victima = pagina_aux;
+            }  
         }
 
         return victima;
     }
     else if(algoritmo == CLOCK_M){
-        t_list* lista_tablas = memoria_interna->tabla_paginas;
-        // Pega una pasada a todas las paginas y trae a la primera que este en 0 0
-        // En caso de que no devuelve NULL
-        victima = obtener_pagina_victima_clock_m(lista_tablas);
+        victima = elegir_pagina_victima_clock_m();
 
-        if(victima == NULL){
-            // Buscamos al primero con uso = 0 modificado = 1
-            // Mientras vamos modificando el bit de uso de 1 a 0
-
-            for(int i=0; i < list_size(lista_tablas); i++){
-                t_tabla_paginas* tabla_paginas_aux = list_get(lista_tablas, i);
-
-                    for(int j=0; j < list_size(tabla_paginas_aux->paginas); j++){
-                        t_pagina* pagina_aux = list_get(tabla_paginas_aux->paginas, j);
-                        if(pagina_aux != NULL){
-                            if(pagina_aux->bit_uso == 1){
-                                pagina_aux->bit_uso = 0;
-                            }
-                            else if(pagina_aux->bit_uso == 0 && pagina_aux->bit_modificado == 1){
-                                victima = pagina_aux;
-                                return victima;
-                            }
-                        }       
-                    }
-            }
-
+        if(victima == NULL && !list_is_empty(paginas_en_memoria)){
+            // Pego la segunda pasada
+            victima = elegir_pagina_victima_clock_m();
         }
     }
 
@@ -281,31 +259,33 @@ t_tabla_paginas* obtener_tabla_paginas_victima(t_mem_interna* memoria_interna, t
 
 void enviar_a_storage(t_pagina* pagina){}
 
-int liberar_frame_victima(t_mem_interna* memoria_interna, char* file, char* tag, void* contenido) {
+int liberar_frame_victima(t_mem_interna* memoria_interna) {
     t_pagina* victima = elegir_pagina_victima(memoria_interna);
-    if (!victima) return -1; // No hay víctima disponible
-
-    t_tabla_paginas* tabla_paginas_victima = obtener_tabla_paginas_victima(memoria_interna, victima);
+    if (!victima) return -1;
 
     // Si estaba modificada, flush a Storage
-    if(victima->bit_modificado) {
+    if (victima->bit_modificado) {
         enviar_a_storage(victima);
     }
 
-    // Calcular el frame que estaba usando la víctima
-    int frame = (victima->contenido - memoria_interna->memoria_real) / tamanio_pagina;
+    int frame = victima->frame;
 
     // Sacar de la lista de su tabla
-    list_remove_element(tabla_paginas_victima->paginas, victima);
+    t_tabla_paginas* tabla_paginas_victima = obtener_tabla_paginas_victima(memoria_interna, victima);
+    if (tabla_paginas_victima) {
+        list_remove_element(tabla_paginas_victima->paginas, victima);
+    }
+
+    // Sacar de la lista global
+    list_remove_element(paginas_en_memoria, victima);
 
     // Liberar recursos de la víctima
     temporal_destroy(victima->timestamp);
     free(victima);
 
-    // Marcar el frame como libre para reutilizar
+    // Marcar frame como libre
     memoria_interna->frames_libres[frame] = false;
 
-    // Devolver el frame liberado para que agregar_pagina lo use
     return frame;
 }
 
