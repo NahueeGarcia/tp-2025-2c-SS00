@@ -1,5 +1,8 @@
 #include "../include/memoria_interna.h"
 
+t_list* paginas_en_memoria = NULL;
+int puntero_clock = 0;
+
 t_algoritmo_reemplazo string_a_algoritmo(char* algoritmo){
     if(strcmp(algoritmo, "LRU") == 0) return LRU;
     if(strcmp(algoritmo, "CLOCK-M") == 0) return CLOCK_M;
@@ -55,8 +58,9 @@ int buscar_frame_libre(t_mem_interna* memoria_interna){
     // Si no hay frame libre, liberar uno con el algoritmo de reemplazo
     if(frame == -1){
         frame = liberar_frame_victima(memoria_interna);
-        if(frame == -1) return; // No se pudo agregar
     }
+    
+    return frame;
 }
 
 void agregar_pagina(t_mem_interna* memoria_interna, char* file, char* tag, t_pagina* pagina){
@@ -76,7 +80,6 @@ void agregar_pagina(t_mem_interna* memoria_interna, char* file, char* tag, t_pag
         tabla->file = strdup(file);
         tabla->tag = strdup(tag);
         tabla->paginas = list_create();
-        tabla->proximo_numero_pagina = 1;
 
         // Agregar a la lista de tablas
         list_add(memoria_interna->tabla_paginas, tabla);
@@ -274,7 +277,7 @@ void sobrescribir_pagina(t_pagina* pagina, char* contenido_modificado){
 
     // Copia exactamente los bytes que tiene contenido_modificado, sin '\0'
     memcpy(pagina->contenido, contenido_modificado, len);
-    pagina->modificada = 1;
+    pagina->bit_modificado = 1;
 }
 
 t_list* cuento_con_pags_necesarias(char* file, char* tag, t_list* pags_necesarias){
@@ -282,10 +285,10 @@ t_list* cuento_con_pags_necesarias(char* file, char* tag, t_list* pags_necesaria
 
     for(int i = 0; i < list_size(pags_necesarias); i++){
         t_tabla_paginas* tabla = obtener_tabla_paginas(mem_interna, file, tag);
-        t_pagina* pagina = obtener_pagina(tabla, list_get(pags_necesarias));
+        t_pagina* pagina = obtener_pagina(tabla,  (int)(long) list_get(pags_necesarias, i));
 
         if(pagina == NULL){
-            list_add(pags_faltantes, list_get(pags_necesarias, i));
+            list_add(pags_faltantes, list_get(pags_necesarias, (int)(long)i));
         }
     }
 

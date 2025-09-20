@@ -55,7 +55,7 @@ t_list* recibir_paginas_storage(int socket, t_list* pags_faltantes, char* file, 
 char* generar_cadena_modificada(t_pagina* pagina, int direccion_base, char* contenido, int tamanio_pagina);
 void worker_write(char* file, char* tag, char* direccion_base, char* contenido, int socket);
 
-char* obtener_cadena_leida(t_list* lista_paginas);
+char* obtener_cadena_leida(t_list* lista_paginas, int direccion_base, int tamanio);
 char* worker_read(char* file, char* tag, char* direccion_base, int tamanio, int socket);
 void worker_tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino, int socket);
 void worker_commit(char* file, char* tag, int socket);

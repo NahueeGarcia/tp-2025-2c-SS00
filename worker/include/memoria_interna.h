@@ -10,9 +10,6 @@
 extern int tamanio_pagina;
 extern config_worker* config;
 
-t_list* paginas_en_memoria = NULL;
-int puntero_clock = 0;
-
 typedef enum{
     LRU,
     CLOCK_M

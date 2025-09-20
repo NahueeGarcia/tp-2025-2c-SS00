@@ -157,7 +157,7 @@ t_list* obtener_paginas_necesarias(char* direccion_base, int tamanio){
     int pagina_final = (atoi(direccion_base) + tamanio) / tamanio_pagina;
 
     for(int i = pagina_inicial; i <= pagina_final; i++){
-        list_add(paginas_necesarias, i);
+        list_add(paginas_necesarias, (void*)(long) i);
     }
 
     return paginas_necesarias;
@@ -169,15 +169,17 @@ t_list* recibir_paginas_storage(int socket, t_list* pags_faltantes, char* file, 
     for(int i = 0; i < list_size(pags_faltantes); i++){
         enviar_op_code(socket, OP_SOLICITAR_PAGINA);
         t_buffer* buffer = crear_buffer();
-        buffer_add_uint32((uint32_t) list_get(pags_faltantes, i));
+        buffer_add_uint32(buffer, (uint32_t)(long)list_get(pags_faltantes, i));
         buffer_add_string(buffer, file);
         buffer_add_string(buffer, tag);
 
         enviar_buffer(socket, buffer);
         destruir_buffer(buffer);
 
-        list_add(paginas_storage, recibir_buffer(socket);)
+        list_add(paginas_storage, recibir_buffer(socket));
     }
+
+    return paginas_storage;
 }
 
 char* generar_cadena_modificada(t_pagina* pagina, int direccion_base, char* contenido, int tamanio_pagina){
@@ -187,7 +189,6 @@ char* generar_cadena_modificada(t_pagina* pagina, int direccion_base, char* cont
 
     // Byte inicial de la página en espacio lógico
     int byte_inicio_pagina = pagina->numero_pagina * tamanio_pagina;
-    int byte_fin_pagina = byte_inicio_pagina + tamanio_pagina - 1;
 
     // Calcular qué parte del contenido completo corresponde a esta página
     int offset_inicio = 0;
@@ -260,19 +261,19 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
 
     for(int j = 0; j < list_size(pags_necesarias); j++){
         t_tabla_paginas* tabla = obtener_tabla_paginas(mem_interna, file, tag);
-        t_pagina* pagina = obtener_pagina( tabla, list_get(pags_necesarias));
+        t_pagina* pagina = obtener_pagina(tabla, (int)(long)list_get(pags_necesarias, j));
         char* cadena_modificada = generar_cadena_modificada(pagina, atoi(direccion_base), contenido, tamanio_pagina);
         sobrescribir_pagina(pagina, cadena_modificada);
     }
 }
 
 char* obtener_cadena_leida(t_list* lista_paginas, int direccion_base, int tamanio){
-    int ordenar_por_numero(void* a, void* b) {
+    bool ordenar_por_numero(void* a, void* b) {
         t_pagina* pag_a = (t_pagina*) a;
         t_pagina* pag_b = (t_pagina*) b;
 
-        if (pag_a->numero_pagina < pag_b->numero_pagina) return -1;
-        if (pag_a->numero_pagina > pag_b->numero_pagina) return 1;
+        if (pag_a->numero_pagina < pag_b->numero_pagina) return true;
+        if (pag_a->numero_pagina > pag_b->numero_pagina) return false;
         return 0;
     }
     list_sort(lista_paginas, ordenar_por_numero);
@@ -282,7 +283,7 @@ char* obtener_cadena_leida(t_list* lista_paginas, int direccion_base, int tamani
     int offset_cadena = 0;
 
      for (int i = 0; i < list_size(lista_paginas) && bytes_restantes > 0; i++) {
-        t_pagina* pagina = list_get(lista_paginas, i);
+        t_pagina* pagina = (t_pagina*) list_get(lista_paginas, i);
 
         int byte_inicio_pagina = pagina->numero_pagina * tamanio_pagina;
         int byte_fin_pagina = byte_inicio_pagina + tamanio_pagina - 1;
@@ -301,8 +302,8 @@ char* obtener_cadena_leida(t_list* lista_paginas, int direccion_base, int tamani
         int bytes_a_copiar = offset_fin_en_pagina - offset_inicio_en_pagina + 1;
 
         // Copiar los bytes al buffer final
-        for (int j = 0; j < bytes_a_copiar; j++) {
-            cadena_leida[offset_cadena++] = pagina->contenido[offset_inicio_en_pagina + j];
+        for (int j = 0; j < bytes_a_copiar; j++){
+            cadena_leida[offset_cadena++] = ((char*)pagina->contenido)[offset_inicio_en_pagina + j];
         }
 
         bytes_restantes -= bytes_a_copiar;
@@ -339,11 +340,11 @@ char* worker_read(char* file, char* tag, char* direccion_base, int tamanio, int 
 
     for(int j = 0; j < list_size(pags_necesarias); j++){
         t_tabla_paginas* tabla = obtener_tabla_paginas(mem_interna, file, tag);
-        t_pagina* pagina = obtener_pagina(tabla, list_get(pags_necesarias));
+        t_pagina* pagina = obtener_pagina(tabla, (int)(long) list_get(pags_necesarias, j));
         list_add(lista_pags, pagina);
     }
 
-    char* cadena_leida = obtener_cadena_leida(lista_pags);
+    char* cadena_leida = obtener_cadena_leida(lista_pags, atoi(direccion_base), tamanio);
 
     return cadena_leida;
 }
