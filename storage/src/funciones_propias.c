@@ -76,13 +76,15 @@ static char* block_file_path(uint32_t block_num) {
 
 // ---------- Metadata helpers ----------
 
+// Liberar metadata_t
 static void metadata_free(metadata_t* m) {
     if (!m) return;
     free(m->bloques);
     free(m);
 }
 
-static metadata_t* metadata_load(const char* file, const char* tag) {
+// Cargar metadata desde disco
+static metadata_t* metadata_load(char* file, char* tag) {
     char* mpath = metadata_path(file, tag);
     FILE* f = fopen(mpath, "r");
     free(mpath);
@@ -126,7 +128,8 @@ static metadata_t* metadata_load(const char* file, const char* tag) {
     return m;
 }
 
-static int metadata_save(const char* file, const char* tag, metadata_t* m) {
+// Guardar metadata a disco
+static int metadata_save(char* file, char* tag, metadata_t* m) {
     char* mpath = metadata_path(file, tag);
     FILE* f = fopen(mpath, "w");
     if (!f) {
@@ -147,12 +150,14 @@ static int metadata_save(const char* file, const char* tag, metadata_t* m) {
 }
 
 // ---------- Bitmap helpers (simplificado: bitmap file with 1 byte per block 0/1) ----------
+
+// Retorna el número total de bloques en el sistema (deberías implementarlo según tu FS)
 static uint32_t total_blocks_from_disk(void) {
-    // si necesitás calcular por tamaño del FS, implementalo; por ahora:
-    // suponemos un número razonable, o podrías obtenerlo leyendo el tamaño de /Blocks/ y dividiendo
+    // Ahora está fijo en 10000, pero en un FS real se calcularía leyendo el tamaño del disco dividido por el tamaño de bloque.
     return 10000; // ajustar a tu FS
 }
 
+// Marca un bloque como usado (1)
 static int bitmap_mark_used(uint32_t block) {
     char* path = bitmap_path();
     FILE* f = fopen(path, "r+");
@@ -168,6 +173,7 @@ static int bitmap_mark_used(uint32_t block) {
     return 0;
 }
 
+// Marca un bloque como libre (0)
 static int bitmap_mark_free(uint32_t block) {
     char* path = bitmap_path();
     FILE* f = fopen(path, "r+");
@@ -179,6 +185,7 @@ static int bitmap_mark_free(uint32_t block) {
     return 0;
 }
 
+// Chequea si un bloque está usado (1) o libre (0)
 static int bitmap_is_used(uint32_t block) {
     char* path = bitmap_path();
     FILE* f = fopen(path, "r");
@@ -190,6 +197,7 @@ static int bitmap_is_used(uint32_t block) {
     return c == 1;
 }
 
+// Encuentra un bloque libre (retorna su número o -1 si no hay)
 static int bitmap_find_free(void) {
     uint32_t total = total_blocks_from_disk();
     char* path = bitmap_path();
@@ -198,7 +206,7 @@ static int bitmap_find_free(void) {
         // crear bitmap vacío
         f = fopen(path, "w+");
         if (!f) { free(path); return -1; }
-        // init with zeros
+        // lo inicializamos en ceros (todo libre)
         for (uint32_t i = 0; i < total; ++i) fputc(0, f);
         fflush(f);
     }
@@ -213,8 +221,10 @@ static int bitmap_find_free(void) {
     return -1;
 }
 
-// ---------- Blocks index helpers (hash->blocknum) ----------
-static char* compute_simple_hash(const char* data, uint32_t len) {
+// ---------- Blocks index helpers (hash->blocknum) ----------    // ESTO TODAVIA NO SE IMPLEMENTA, ES PARA MAS ADELANTE
+
+// Genera un hash numérico a partir de datos. Sirve para identificar contenido de manera única.
+static char* compute_simple_hash(char* data, uint32_t len) {
     // Implementación simple y determinista: hex de un sumador (no criptográfico).
     // Reemplazar por SHA1/MD5 si querés.
     uint64_t h = 1469598103934665603ULL;
@@ -227,7 +237,8 @@ static char* compute_simple_hash(const char* data, uint32_t len) {
     return out;
 }
 
-static int blocks_index_find(const char* hash, uint32_t* out_block) {
+// Busca en el índice de bloques si existe un bloque con el mismo hash. Si existe, retorna 1 y el número de bloque en out_block. Si no, retorna 0.
+static int blocks_index_find(char* hash, uint32_t* out_block) {
     char* idx = blocks_index_path();
     FILE* f = fopen(idx, "r");
     if (!f) { free(idx); return 0; }
@@ -249,7 +260,8 @@ static int blocks_index_find(const char* hash, uint32_t* out_block) {
     return 0;
 }
 
-static int blocks_index_add(const char* hash, uint32_t blocknum) {
+// Agrega una entrada al índice de bloques: hash -> blocknum
+static int blocks_index_add(char* hash, uint32_t blocknum) {
     char* idx = blocks_index_path();
     FILE* f = fopen(idx, "a");
     if (!f) { free(idx); return -1; }
@@ -259,8 +271,10 @@ static int blocks_index_add(const char* hash, uint32_t blocknum) {
     return 0;
 }
 
-// ---------- Block IO ----------
-static int write_block_to_disk(uint32_t blocknum, const char* data, uint32_t len) {
+// ---------- Block IO ----------   Estos son los helpers que leen y escriben directamente los bloques físicos.
+
+// Escribe datos a un bloque físico. Asume que el bloque ya está marcado como usado en el bitmap.
+static int write_block_to_disk(uint32_t blocknum, char* data, uint32_t len) {
     char* path = block_file_path(blocknum);
     FILE* f = fopen(path, "w");
     if (!f) { free(path); return -1; }
@@ -271,6 +285,7 @@ static int write_block_to_disk(uint32_t blocknum, const char* data, uint32_t len
     return 0;
 }
 
+// Lee datos de un bloque físico. Retorna un buffer con los datos (debería liberarse) y su longitud en out_len. Retorna NULL si no existe.
 static char* read_block_from_disk(uint32_t blocknum, uint32_t* out_len) {
     char* path = block_file_path(blocknum);
     FILE* f = fopen(path, "r");
@@ -289,7 +304,8 @@ static char* read_block_from_disk(uint32_t blocknum, uint32_t* out_len) {
 
 // ---------- Operaciones principales ----------
 
-int storage_create(const char* file, const char* tag, uint32_t tamanio) {
+// Crea un nuevo file:tag con tamaño inicial y estado WORK_IN_PROGRESS
+int storage_create(char* file, char* tag, uint32_t tamanio) {
     // Crear directorio si no existe: <punto>/Files/<file>/<tag>
     char* dir = filetag_dir_path(file, tag);
     if (mkdir(dir, 0755) != 0) {
@@ -317,7 +333,8 @@ int storage_create(const char* file, const char* tag, uint32_t tamanio) {
     return 0;
 }
 
-int storage_truncate(const char* file, const char* tag, uint32_t nuevo_tamanio) {
+// Trunca o extiende un file:tag a un nuevo tamaño
+int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
     metadata_t* m = metadata_load(file, tag);
     if (!m) {
         log_error(logger, "storage_truncate: metadata no encontrada %s:%s", file, tag);
@@ -363,7 +380,8 @@ int storage_truncate(const char* file, const char* tag, uint32_t nuevo_tamanio) 
     return 0;
 }
 
-int storage_tag(const char* file_origen, const char* tag_origen, const char* file_destino, const char* tag_destino) {
+// Crea un nuevo file:tag copiando la metadata y referencias de otro file:tag
+int storage_tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino) {
     // Copia completa del directorio nativo del tag origen a tag destino
     char* src = filetag_dir_path(file_origen, tag_origen);
     char* dst = filetag_dir_path(file_destino, tag_destino);
@@ -403,7 +421,8 @@ int storage_tag(const char* file_origen, const char* tag_origen, const char* fil
     return 0;
 }
 
-int storage_commit(const char* file, const char* tag) {
+// Marca un file:tag como COMMITED, deduplicando bloques
+int storage_commit(char* file, char* tag) {
     metadata_t* m = metadata_load(file, tag);
     if (!m) {
         log_error(logger, "storage_commit: metadata no encontrada %s:%s", file, tag);
@@ -445,7 +464,8 @@ int storage_commit(const char* file, const char* tag) {
     return 0;
 }
 
-int storage_write_block(const char* file, const char* tag, uint32_t bloque_logico, const char* contenido, uint32_t longitud) {
+// Escribe datos en un bloque lógico de un file:tag, manejando copy-on-write y referencias
+int storage_write_block(char* file, char* tag, uint32_t bloque_logico, char* contenido, uint32_t longitud) {
     metadata_t* m = metadata_load(file, tag);
     if (!m) {
         log_error(logger, "storage_write_block: metadata no encontrada %s:%s", file, tag);
@@ -495,7 +515,8 @@ int storage_write_block(const char* file, const char* tag, uint32_t bloque_logic
     return 0;
 }
 
-char* storage_read_block(const char* file, const char* tag, uint32_t bloque_logico, uint32_t* out_longitud) {
+// Lee datos de un bloque lógico de un file:tag
+char* storage_read_block(char* file, char* tag, uint32_t bloque_logico, uint32_t* out_longitud) {
     metadata_t* m = metadata_load(file, tag);
     if (!m) { log_error(logger, "storage_read_block: metadata no encontrada %s:%s", file, tag); return NULL;}
     if (bloque_logico >= m->bloques_count) { metadata_free(m); return NULL; }
@@ -507,7 +528,8 @@ char* storage_read_block(const char* file, const char* tag, uint32_t bloque_logi
     return data;
 }
 
-int storage_delete_tag(const char* file, const char* tag) {
+// Elimina un file:tag, liberando bloques no referenciados y borrando metadata y directorio
+int storage_delete_tag(char* file, char* tag) {
     metadata_t* m = metadata_load(file, tag);
     if (!m) {
         log_error(logger, "storage_delete_tag: metadata no encontrada %s:%s", file, tag);

@@ -18,7 +18,8 @@ extern config_storage* config;   // Ver si esta bien implementado
 extern t_log* logger;  // Ver si esta bien implementado
 
 typedef enum { 
-    STATE_WIP, STATE_COMMITED 
+    STATE_WIP,        // Work In Progress: archivo en construcción
+    STATE_COMMITED    // Archivo finalizado y persistido
 } meta_state;
 
 typedef struct {
