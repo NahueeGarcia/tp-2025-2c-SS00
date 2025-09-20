@@ -121,10 +121,6 @@ void separar_file_tag(const char* parametro, char** file, char** tag) {
     free(copia);
 }
 
-bool cuento_con_pags_necesarias_write(char* file, char* tag, char* direccion_base, char* contenido){
-    return false;
-}
-
 bool cuento_con_pags_necesarias_read(char* file, char* tag, char* direccion_base, int contenido){
     return false;
 }
@@ -154,50 +150,202 @@ void worker_truncate(char* file, char* tag, int tamanio, int socket){
     destruir_buffer(buffer);
 }
 
-void worker_write(char* file, char* tag, char* direccion_base, char* contenido, int socket){
+t_list* obtener_paginas_necesarias(char* direccion_base, int tamanio){
+    t_list* paginas_necesarias = list_create();
 
-    if(cuento_con_pags_necesarias_write(file, tag, direccion_base, contenido)){
-        // Escribo en memoria interna
-        return;
+    int pagina_inicial = atoi(direccion_base) / tamanio_pagina;
+    int pagina_final = (atoi(direccion_base) + tamanio) / tamanio_pagina;
+
+    for(int i = pagina_inicial; i <= pagina_final; i++){
+        list_add(paginas_necesarias, i);
     }
 
-    // Caso en el que no tengo   paginas suficientes en mi memoria interna -> Lo pido directamente en el storage
-    enviar_op_code(socket, OP_SOLICITAR_WRITE);
+    return paginas_necesarias;
+}
 
-    t_buffer* buffer = crear_buffer();
-    buffer_add_string(buffer, file);
-    buffer_add_string(buffer, tag);
-    buffer_add_string(buffer, direccion_base);
-    buffer_add_string(buffer, contenido);
+t_list* recibir_paginas_storage(int socket, t_list* pags_faltantes, char* file, char* tag){
+    t_list* paginas_storage = list_create();
 
-    enviar_buffer(socket, buffer);
-    destruir_buffer(buffer);
+    for(int i = 0; i < list_size(pags_faltantes); i++){
+        enviar_op_code(socket, OP_SOLICITAR_PAGINA);
+        t_buffer* buffer = crear_buffer();
+        buffer_add_uint32((uint32_t) list_get(pags_faltantes, i));
+        buffer_add_string(buffer, file);
+        buffer_add_string(buffer, tag);
+
+        enviar_buffer(socket, buffer);
+        destruir_buffer(buffer);
+
+        list_add(paginas_storage, recibir_buffer(socket);)
+    }
+}
+
+char* generar_cadena_modificada(t_pagina* pagina, int direccion_base, char* contenido, int tamanio_pagina){
+    char* contenido_actual = pagina->contenido;
+    int len_actual = string_length(contenido_actual);
+    int len_total_write = string_length(contenido);
+
+    // Byte inicial de la página en espacio lógico
+    int byte_inicio_pagina = pagina->numero_pagina * tamanio_pagina;
+    int byte_fin_pagina = byte_inicio_pagina + tamanio_pagina - 1;
+
+    // Calcular qué parte del contenido completo corresponde a esta página
+    int offset_inicio = 0;
+    if (direccion_base > byte_inicio_pagina) {
+        offset_inicio = direccion_base - byte_inicio_pagina;
+    }
+
+    // Cuántos bytes desde el contenido entran en esta página
+    int offset_en_contenido = (byte_inicio_pagina > direccion_base) ? 0 : byte_inicio_pagina - direccion_base;
+    int espacio_disponible = tamanio_pagina - offset_inicio;
+    int bytes_a_copiar = (len_total_write - offset_en_contenido <= espacio_disponible) ? 
+                          (len_total_write - offset_en_contenido) : espacio_disponible;
+
+    if (bytes_a_copiar <= 0) {
+        // Nada que escribir en esta página
+        char* copia = malloc(len_actual + 1);
+        strcpy(copia, contenido_actual);
+        return copia;
+    }
+
+    // Crear nuevo buffer
+    int longitud_nueva = (offset_inicio + bytes_a_copiar > len_actual) ? offset_inicio + bytes_a_copiar : len_actual;
+    char* nuevo_contenido = malloc(longitud_nueva + 1);
+
+    // Copiar la parte inicial
+    for (int i = 0; i < offset_inicio && i < len_actual; i++) {
+        nuevo_contenido[i] = contenido_actual[i];
+    }
+
+    // Copiar la parte del contenido que le toca a esta página
+    for (int i = 0; i < bytes_a_copiar; i++) {
+        nuevo_contenido[offset_inicio + i] = contenido[offset_en_contenido + i];
+    }
+
+    // Copiar el resto si es necesario
+    for (int i = offset_inicio + bytes_a_copiar; i < longitud_nueva; i++) {
+        if (i < len_actual) {
+            nuevo_contenido[i] = contenido_actual[i];
+        } else {
+            nuevo_contenido[i] = '\0';
+        }
+    }
+
+    // Terminar con '\0'
+    nuevo_contenido[longitud_nueva] = '\0';
+
+    return nuevo_contenido;
+}
+
+void worker_write(char* file, char* tag, char* direccion_base, char* contenido, int socket){
+    t_list* pags_necesarias = obtener_paginas_necesarias(direccion_base, string_length(contenido));
+    t_list* pags_faltantes = cuento_con_pags_necesarias(file, tag, pags_necesarias);
+
+    if(!list_is_empty(pags_faltantes)){
+        // Caso en el que no tengo paginas suficientes en mi memoria interna -> Lo pido directamente en el storage
+        t_list* paginas_storage = recibir_paginas_storage(socket, pags_faltantes, file, tag);
+
+        for(int i = 0; i < list_size(paginas_storage); i++){
+            // Deberia deserealizar los paquetes
+            t_pagina* pag = deserealizar_pagina(list_get(paginas_storage, i));
+            char* cadena_modificada = generar_cadena_modificada(pag, atoi(direccion_base), contenido, tamanio_pagina);
+            int frame = buscar_frame_libre(mem_interna);
+            pag = crear_pagina(mem_interna, frame, cadena_modificada);
+            // Enviar uno por uno a memoria interna
+            agregar_pagina(mem_interna, file, tag, pag);
+
+            list_remove_element(pags_necesarias, list_get(pags_faltantes, i));
+        }
+    }
+
+    for(int j = 0; j < list_size(pags_necesarias); j++){
+        t_tabla_paginas* tabla = obtener_tabla_paginas(mem_interna, file, tag);
+        t_pagina* pagina = obtener_pagina( tabla, list_get(pags_necesarias));
+        char* cadena_modificada = generar_cadena_modificada(pagina, atoi(direccion_base), contenido, tamanio_pagina);
+        sobrescribir_pagina(pagina, cadena_modificada);
+    }
+}
+
+char* obtener_cadena_leida(t_list* lista_paginas, int direccion_base, int tamanio){
+    int ordenar_por_numero(void* a, void* b) {
+        t_pagina* pag_a = (t_pagina*) a;
+        t_pagina* pag_b = (t_pagina*) b;
+
+        if (pag_a->numero_pagina < pag_b->numero_pagina) return -1;
+        if (pag_a->numero_pagina > pag_b->numero_pagina) return 1;
+        return 0;
+    }
+    list_sort(lista_paginas, ordenar_por_numero);
+
+    char* cadena_leida = malloc(tamanio + 1);
+    int bytes_restantes = tamanio;
+    int offset_cadena = 0;
+
+     for (int i = 0; i < list_size(lista_paginas) && bytes_restantes > 0; i++) {
+        t_pagina* pagina = list_get(lista_paginas, i);
+
+        int byte_inicio_pagina = pagina->numero_pagina * tamanio_pagina;
+        int byte_fin_pagina = byte_inicio_pagina + tamanio_pagina - 1;
+
+        // Verificar si la página contiene algún byte que necesitamos
+        if (direccion_base > byte_fin_pagina || direccion_base + bytes_restantes - 1 < byte_inicio_pagina) {
+            continue;
+        }
+
+        // Calcular los offsets dentro de la página
+        int offset_inicio_en_pagina = (direccion_base > byte_inicio_pagina) ? (direccion_base - byte_inicio_pagina) : 0;
+        int offset_fin_en_pagina = ((direccion_base + bytes_restantes - 1) < byte_fin_pagina) ?
+                                   (direccion_base + bytes_restantes - 1 - byte_inicio_pagina) :
+                                   (tamanio_pagina - 1);
+
+        int bytes_a_copiar = offset_fin_en_pagina - offset_inicio_en_pagina + 1;
+
+        // Copiar los bytes al buffer final
+        for (int j = 0; j < bytes_a_copiar; j++) {
+            cadena_leida[offset_cadena++] = pagina->contenido[offset_inicio_en_pagina + j];
+        }
+
+        bytes_restantes -= bytes_a_copiar;
+    }
+
+    // Terminar con '\0'
+    cadena_leida[offset_cadena] = '\0';
+
+    return cadena_leida;
 }
 
 char* worker_read(char* file, char* tag, char* direccion_base, int tamanio, int socket){
 
-    if(cuento_con_pags_necesarias_read(file, tag, direccion_base, tamanio)){
-        // Leo desde memoria interna
-        return 0;
+    t_list* pags_necesarias = obtener_paginas_necesarias(direccion_base, tamanio);
+    t_list* pags_faltantes = cuento_con_pags_necesarias(file, tag, pags_necesarias);
+    t_list* lista_pags = list_create();
+
+    if(!list_is_empty(pags_faltantes)){
+        // Caso en el que no tengo paginas suficientes en mi memoria interna -> Lo pido directamente en el storage
+        t_list* paginas_storage = recibir_paginas_storage(socket, pags_faltantes, file, tag);
+
+        for(int i = 0; i < list_size(paginas_storage); i++){
+            // Deberia deserealizar los paquetes
+            t_pagina* pag = deserealizar_pagina(list_get(paginas_storage, i));
+            int frame = buscar_frame_libre(mem_interna);
+            pag = crear_pagina(mem_interna, frame, pag->contenido);
+            // Enviar uno por uno a memoria interna
+            agregar_pagina(mem_interna, file, tag, pag);
+
+            list_remove_element(pags_necesarias, list_get(pags_faltantes, i));
+            list_add(lista_pags, pag);
+        }
     }
 
-    // Caso en el que no lo tengo en mi memoria interna -> Lo pido directamente en el storage
-    enviar_op_code(socket, OP_SOLICITAR_READ);
+    for(int j = 0; j < list_size(pags_necesarias); j++){
+        t_tabla_paginas* tabla = obtener_tabla_paginas(mem_interna, file, tag);
+        t_pagina* pagina = obtener_pagina(tabla, list_get(pags_necesarias));
+        list_add(lista_pags, pagina);
+    }
 
-    t_buffer* buffer = crear_buffer();
-    buffer_add_string(buffer, file);
-    buffer_add_string(buffer, tag);
-    buffer_add_string(buffer, direccion_base);
-    buffer_add_uint32(buffer, (uint32_t) tamanio);
+    char* cadena_leida = obtener_cadena_leida(lista_pags);
 
-    enviar_buffer(socket, buffer);
-    destruir_buffer(buffer);
-
-    t_buffer* respuesta = recibir_buffer(socket);
-    char* datos_leidos = buffer_read_string(respuesta);
-    destruir_buffer(respuesta);
-
-    return datos_leidos;
+    return cadena_leida;
 }
 
 void worker_tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino, int socket){
@@ -415,4 +563,9 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int socket_sto
         printf("Instrucción desconocida\n");
         break;
     }
+}
+
+t_pagina* deserealizar_pagina(t_buffer* paquete_pagina){
+    // Verificar como me lo devuelve el Storage
+    return NULL;
 }

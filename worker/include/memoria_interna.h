@@ -32,7 +32,6 @@ typedef struct{
     char* file;
     char* tag;
     t_list* paginas;    // Lista t_pagina
-    int proximo_numero_pagina;
 } t_tabla_paginas;
 
 typedef struct
@@ -52,13 +51,11 @@ t_algoritmo_reemplazo string_a_algoritmo(char* algoritmo);
 // Inicializa la memoria interna y devuelve un puntero a la estructura
 t_mem_interna* iniciar_memoria_interna();
 
-// Crea una tabla de páginas para un File:Tag con la primera página
-t_tabla_paginas* crear_tabla_paginas(t_mem_interna* memoria_interna, char* file, char* tag, void* contenido);
+t_pagina* crear_pagina(t_mem_interna* memoria_interna, int frame, void* contenido);
 
-t_pagina* crear_pagina(t_tabla_paginas* tabla, t_mem_interna* memoria_interna, int frame, void* contenido);
+int buscar_frame_libre(t_mem_interna* memoria_interna);
 
-// Agrega una página a la tabla correspondiente (crea tabla si no existe)
-void agregar_pagina(t_mem_interna* memoria_interna, char* file, char* tag, void* contenido);
+void agregar_pagina(t_mem_interna* memoria_interna, char* file, char* tag, t_pagina* pagina);
 
 // Busca la tabla de páginas de un File:Tag, devuelve NULL si no existe
 t_tabla_paginas* obtener_tabla_paginas(t_mem_interna* memoria_interna, char* file, char* tag);
@@ -85,5 +82,8 @@ void liberar_tabla_paginas(void* elem);
 // Libera toda la memoria interna y tablas asociadas
 void liberar_memoria_interna(t_mem_interna* memoria_interna);
 
+void sobrescribir_pagina(t_pagina* pagina, char* contenido_modificado);
+
+t_list* cuento_con_pags_necesarias(char* file, char* tag, t_list* pags_necesarias);
 
 #endif
