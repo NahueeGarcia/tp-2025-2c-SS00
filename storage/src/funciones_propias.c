@@ -389,7 +389,6 @@ int storage_tag(char* file_origen, char* tag_origen, char* file_destino, char* t
     // Crear destino (mkdir -p)
     char* parent = strdup(dst);
     // intentar crear directorio recursivamente: simplificación: crear intermedios si faltan
-    // Nota: en TP posiblemente tengas util para crear recursivamente
     if (mkdir(dst, 0755) != 0 && errno != EEXIST) {
         log_error(logger, "storage_tag: no pudo crear dir destino %s", dst);
         free(src); free(dst); free(parent);
@@ -421,7 +420,7 @@ int storage_tag(char* file_origen, char* tag_origen, char* file_destino, char* t
     return 0;
 }
 
-// Marca un file:tag como COMMITED, deduplicando bloques
+// Marca un file:tag como COMMITED, deduplicando bloques (libera el bloque repetido y apunta al existente)
 int storage_commit(char* file, char* tag) {
     metadata_t* m = metadata_load(file, tag);
     if (!m) {

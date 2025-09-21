@@ -2,7 +2,6 @@
 
 config_storage* config=NULL;
 t_log* logger=NULL;
-//elimine contadores de workers porque los hace atender_cliente.c 
 
 static void* hilo_atender(void* arg) {
     int socket_cliente = *(int*)arg;
@@ -22,7 +21,7 @@ int main(int argc, char* argv[]) {
     // Iniciamos el logger
     logger = iniciar_logger("storage_logs.log", "STORAGE_LOGGER", true, config->log_level);
 
-    // Loggeamos los datos del config
+    // Loggeamos los datos del config    <---- Podriamos sacarlos
     log_debug(logger, "Valor de LOG_LEVEL: %s", log_level_as_string(config->log_level));
     log_debug(logger, "PUERTO_ESCUCHA: %s", config->puerto_escucha);
     log_debug(logger, "FRESH_START: %s", config->fresh_start);
@@ -47,8 +46,6 @@ int main(int argc, char* argv[]) {
     }
     log_info(logger, "Servidor de escucha de Storage iniciado en el puerto %s", config->puerto_escucha);
 
-    //elimine funcion anidada por no estar en C estandar
-    //reemplace por un wrapper que hace lo mismo 
     //aceptar conexiones y lanzar un hilo por cliente 
     while (1) {
         int *fd_conexion_ptr = malloc(sizeof(int));
@@ -67,11 +64,10 @@ int main(int argc, char* argv[]) {
         *fd_conexion_ptr = fd_cli;
 
         pthread_t thread;
-        // Usamos el wrapper top-level (portabilidad y sin funciones anidadas)
         pthread_create(&thread, NULL, hilo_atender, fd_conexion_ptr);
         pthread_detach(thread);
-        //los logs conexion/desconexion y cualquier contador los maneja atender_cliente.c para evitar duplicacion
     }
+
     //nunca deberia llegar aca, pero por las dudas 
     close(fd_escucha);
     destruir_config(config);
