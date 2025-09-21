@@ -26,7 +26,7 @@
 #include "handshakes.h"
 #include "funciones_propias.h"
 #include "inicializar_estructura.h"
-#include "atender_cliente.h"
+#include "atender_cliente.h"     <---- Esto deberia permitir que se pueda usar atender_cliente() en main.c, pero no me lo permite
 
 
 extern config_storage* config;

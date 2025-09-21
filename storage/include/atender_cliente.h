@@ -27,12 +27,12 @@
 #include "../../utils/include/estructuras.h" 
 
 /* Tengo que fijarme como traer esto */
-#include "protocolo.h"     // donde esté t_instruccion, t_buffer, recibir_buffer, etc.
+//#include "protocolo.h"     // donde esté t_instruccion, t_buffer, recibir_buffer, etc.
 
 extern t_log* logger;
 
 
-void atender_cliente(void* arg);
+void* atender_cliente(void* arg);
 
 
 

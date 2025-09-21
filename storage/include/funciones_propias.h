@@ -13,8 +13,13 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <stdbool.h>
+#include <commons/log.h>
+#include <commons/string.h>
+#include <commons/collections/list.h>
+#include <commons/config.h>
+#include "../src/main.c"  // Para usar config y logger <---- Habria que poner esta funcion en un archivo aparte (funcion config_storage)
 
-extern config_storage* config;   // Ver si esta bien implementado
+extern config_storage* config;   // Ver si esta bien implementado (No lo esta y no se porque)
 extern t_log* logger;  // Ver si esta bien implementado
 
 typedef enum { 
