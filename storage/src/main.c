@@ -3,16 +3,6 @@
 config_storage* config=NULL;
 t_log* logger=NULL;
 
-static void* hilo_atender(void* arg) {
-    int socket_cliente = *(int*)arg;
-    free(arg);
-
-    // Delegamos en la implementación real (archivo atender_cliente.c)
-    atender_cliente(socket_cliente, logger);
-
-    return NULL;
-}
-
 int main(int argc, char* argv[]) {
 
     // Abrimos el config primero
@@ -64,7 +54,7 @@ int main(int argc, char* argv[]) {
         *fd_conexion_ptr = fd_cli;
 
         pthread_t thread;
-        pthread_create(&thread, NULL, hilo_atender, fd_conexion_ptr);
+        pthread_create(&thread, NULL, atender_cliente, fd_conexion_ptr);
         pthread_detach(thread);
     }
 
