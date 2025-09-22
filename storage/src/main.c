@@ -1,5 +1,8 @@
 #include "../include/main.h"
 
+extern void* atender_cliente(void* arg);   // Con esto compila, pero lo mejor es incluir el header de atender_cliente.h (no me funciona)
+
+
 config_storage* config=NULL;
 t_log* logger=NULL;
 

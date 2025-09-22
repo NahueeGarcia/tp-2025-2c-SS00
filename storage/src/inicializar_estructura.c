@@ -25,6 +25,39 @@ int ensure_dirs_recursive(const char* path, mode_t mode) {
     return 0;
 }
 
+// escribe todo el buffer aunque write se corte a la mitad
+ssize_t write_all(int fd, const void* buf, size_t count) {
+    size_t total = 0;
+    const char* p = buf;
+    while (total < count) {
+        ssize_t n = write(fd, p + total, count - total);
+        if (n <= 0) return -1;
+        total += n;
+    }
+    return total;
+}
+
+// crea un archivo de tamaño fijo, rellenado con ceros
+int create_fixed_size_file(const char* path, size_t size) {
+    int fd = open(path, O_CREAT | O_TRUNC | O_WRONLY, 0644);
+    if (fd < 0) return -1;
+
+    char* zeros = calloc(1, 4096);  // buffer temporal
+    if (!zeros) { close(fd); return -1; }
+
+    size_t remaining = size;
+    while (remaining > 0) {
+        size_t chunk = remaining < 4096 ? remaining : 4096;
+        if (write_all(fd, zeros, chunk) < 0) { free(zeros); close(fd); return -1; }
+        remaining -= chunk;
+    }
+
+    free(zeros);
+    close(fd);
+    return 0;
+}
+
+
 // Inicializa la estructura de archivos del Storage
 void inicializar_estructura(char* punto_montaje, t_log* logger) {
 

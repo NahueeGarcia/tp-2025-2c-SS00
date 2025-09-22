@@ -29,6 +29,20 @@
 /* Tengo que fijarme como traer esto */
 //#include "protocolo.h"     // donde esté t_instruccion, t_buffer, recibir_buffer, etc.
 
+// Esto lo saco del main.h, no se si tendria que usarlo con un extend
+typedef enum {
+    CREATE,
+    TRUNCATE,
+    WRITE,
+    READ,
+    TAG,
+    COMMIT,
+    FLUSH,
+    DELETE,
+    END,
+    NO_EXISTE
+} t_instruccion;
+
 extern t_log* logger;
 
 
