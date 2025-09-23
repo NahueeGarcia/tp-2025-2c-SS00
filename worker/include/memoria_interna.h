@@ -9,6 +9,7 @@
 
 extern int tamanio_pagina;
 extern config_worker* config;
+extern t_log* logger;
 
 typedef enum{
     LRU,
@@ -43,6 +44,15 @@ typedef struct
 
 extern t_mem_interna* mem_interna;
 
+typedef struct
+{
+    char* file;
+    char* tag;
+    int numero_pagina;
+    int frame;
+} t_data_reeemplazo_algoritmo;
+
+
 t_algoritmo_reemplazo string_a_algoritmo(char* algoritmo);
 
 // Inicializa la memoria interna y devuelve un puntero a la estructura
@@ -50,7 +60,7 @@ t_mem_interna* iniciar_memoria_interna();
 
 t_pagina* crear_pagina(t_mem_interna* memoria_interna, int frame, void* contenido);
 
-int buscar_frame_libre(t_mem_interna* memoria_interna);
+int buscar_frame_libre(t_mem_interna* memoria_interna, bool* frame_liberado, t_data_reeemplazo_algoritmo** data);
 
 void agregar_pagina(t_mem_interna* memoria_interna, char* file, char* tag, t_pagina* pagina);
 
@@ -71,8 +81,8 @@ t_tabla_paginas* obtener_tabla_paginas_victima(t_mem_interna* memoria_interna, t
 
 void enviar_a_storage(t_pagina* pagina);
 
-// Devuelve el frame que estaba usando la victima
-int liberar_frame_victima(t_mem_interna* memoria_interna);
+// Devuelve la data de la victima
+t_data_reeemplazo_algoritmo* liberar_frame_victima(t_mem_interna* memoria_interna);
 
 void liberar_tabla_paginas(void* elem);
 

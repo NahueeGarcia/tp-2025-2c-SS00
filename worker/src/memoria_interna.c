@@ -45,7 +45,7 @@ t_pagina* crear_pagina(t_mem_interna* memoria_interna, int frame, void* contenid
     return pag;
 }
 
-int buscar_frame_libre(t_mem_interna* memoria_interna){
+int buscar_frame_libre(t_mem_interna* memoria_interna, bool* frame_liberado, t_data_reeemplazo_algoritmo** data){
     // Buscar un frame libre
     int frame = -1;
     for(int i = 0; i < memoria_interna->cantidad_frames; i++){
@@ -57,7 +57,12 @@ int buscar_frame_libre(t_mem_interna* memoria_interna){
 
     // Si no hay frame libre, liberar uno con el algoritmo de reemplazo
     if(frame == -1){
-        frame = liberar_frame_victima(memoria_interna);
+        t_data_reeemplazo_algoritmo* victima = liberar_frame_victima(memoria_interna);
+        *frame_liberado = true;
+
+        frame = victima->frame;
+
+        *data = victima;        
     }
     
     return frame;
@@ -204,9 +209,10 @@ t_tabla_paginas* obtener_tabla_paginas_victima(t_mem_interna* memoria_interna, t
 
 void enviar_a_storage(t_pagina* pagina){}
 
-int liberar_frame_victima(t_mem_interna* memoria_interna) {
+// Te devuelve la víctima
+t_data_reeemplazo_algoritmo* liberar_frame_victima(t_mem_interna* memoria_interna){
     t_pagina* victima = elegir_pagina_victima(memoria_interna);
-    if (!victima) return -1;
+    if (!victima) return NULL;
 
     // Si estaba modificada, flush a Storage
     if (victima->bit_modificado) {
@@ -224,6 +230,15 @@ int liberar_frame_victima(t_mem_interna* memoria_interna) {
     // Sacar de la lista global
     list_remove_element(paginas_en_memoria, victima);
 
+    // Creo la estructura que voy a devolver
+    t_data_reeemplazo_algoritmo* data_victima = malloc(sizeof(t_data_reeemplazo_algoritmo));
+    if(!data_victima) return NULL;
+
+    data_victima->file = tabla_paginas_victima->file;
+    data_victima->tag = tabla_paginas_victima->tag;
+    data_victima->frame = frame;
+    data_victima->numero_pagina = victima->numero_pagina;
+
     // Liberar recursos de la víctima
     temporal_destroy(victima->timestamp);
     free(victima);
@@ -231,7 +246,7 @@ int liberar_frame_victima(t_mem_interna* memoria_interna) {
     // Marcar frame como libre
     memoria_interna->frames_libres[frame] = false;
 
-    return frame;
+    return data_victima;
 }
 
 
