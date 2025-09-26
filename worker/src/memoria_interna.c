@@ -45,7 +45,7 @@ t_pagina* crear_pagina(t_mem_interna* memoria_interna, int frame, void* contenid
     return pag;
 }
 
-int buscar_frame_libre(t_mem_interna* memoria_interna, bool* frame_liberado, t_data_reeemplazo_algoritmo** data){
+int buscar_frame_libre(t_mem_interna* memoria_interna, bool* frame_liberado, t_data_reeemplazo_algoritmo** data, int socket){
     // Buscar un frame libre
     int frame = -1;
     for(int i = 0; i < memoria_interna->cantidad_frames; i++){
@@ -57,7 +57,7 @@ int buscar_frame_libre(t_mem_interna* memoria_interna, bool* frame_liberado, t_d
 
     // Si no hay frame libre, liberar uno con el algoritmo de reemplazo
     if(frame == -1){
-        t_data_reeemplazo_algoritmo* victima = liberar_frame_victima(memoria_interna);
+        t_data_reeemplazo_algoritmo* victima = liberar_frame_victima(memoria_interna, socket);
         *frame_liberado = true;
 
         frame = victima->frame;
@@ -207,22 +207,40 @@ t_tabla_paginas* obtener_tabla_paginas_victima(t_mem_interna* memoria_interna, t
     return list_find(memoria_interna->tabla_paginas, buscar_tabla_paginas_victima);
 }
 
-void enviar_a_storage(t_pagina* pagina){}
+void enviar_a_storage(t_pagina* pagina, char* file, char* tag, int socket){
+    enviar_op_code(socket, OP_ENVIAR_PAGINA);
+    t_buffer* buffer = crear_buffer();
+    buffer_add_uint32(buffer, (uint32_t) pagina->numero_pagina);
+    buffer_add_string(buffer, file);
+    buffer_add_string(buffer, tag);
+
+    // Enviar contenido verdadero
+    char* contenido_str = malloc(tamanio_pagina + 1);
+    memcpy(contenido_str, pagina->contenido, tamanio_pagina);
+    contenido_str[tamanio_pagina] = '\0';
+
+    buffer_add_string(buffer, contenido_str);
+
+    free(contenido_str);
+    enviar_buffer(socket, buffer);
+    destruir_buffer(buffer);
+}
 
 // Te devuelve la víctima
-t_data_reeemplazo_algoritmo* liberar_frame_victima(t_mem_interna* memoria_interna){
+t_data_reeemplazo_algoritmo* liberar_frame_victima(t_mem_interna* memoria_interna, int socket_storage){
     t_pagina* victima = elegir_pagina_victima(memoria_interna);
     if (!victima) return NULL;
 
+    // Sacar de la lista de su tabla
+    t_tabla_paginas* tabla_paginas_victima = obtener_tabla_paginas_victima(memoria_interna, victima);
+
     // Si estaba modificada, flush a Storage
     if (victima->bit_modificado) {
-        enviar_a_storage(victima);
+        enviar_a_storage(victima, tabla_paginas_victima->file, tabla_paginas_victima->tag, socket_storage);
     }
 
     int frame = victima->frame;
-
-    // Sacar de la lista de su tabla
-    t_tabla_paginas* tabla_paginas_victima = obtener_tabla_paginas_victima(memoria_interna, victima);
+    
     if (tabla_paginas_victima) {
         list_remove_element(tabla_paginas_victima->paginas, victima);
     }
