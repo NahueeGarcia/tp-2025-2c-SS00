@@ -57,7 +57,6 @@ int main(int argc, char* argv[]) {
 
     // Hasta aca es para que se quede vivo el modulo, programar mas tarde
 
-    
 
     // Cerrar conexión cuando termine
     destruir_config(config);

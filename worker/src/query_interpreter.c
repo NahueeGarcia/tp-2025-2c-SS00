@@ -282,7 +282,7 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
             char* cadena_modificada = generar_cadena_modificada(pag, atoi(direccion_base), contenido, tamanio_pagina);
             bool frame_liberado = false;
             t_data_reeemplazo_algoritmo* data = NULL;
-            int frame = buscar_frame_libre(mem_interna, &frame_liberado, &data);
+            int frame = buscar_frame_libre(mem_interna, &frame_liberado, &data, socket);
             pag = crear_pagina(mem_interna, frame, cadena_modificada);
 
             if(frame_liberado){
@@ -384,7 +384,7 @@ char* worker_read(char* file, char* tag, char* direccion_base, int tamanio, long
 
             bool frame_liberado = false;
             t_data_reeemplazo_algoritmo* data = NULL;
-            int frame = buscar_frame_libre(mem_interna, &frame_liberado, &data);
+            int frame = buscar_frame_libre(mem_interna, &frame_liberado, &data, socket);
             pag = crear_pagina(mem_interna, frame, pag->contenido);
 
             if(frame_liberado){
