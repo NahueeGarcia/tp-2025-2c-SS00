@@ -68,11 +68,16 @@ int main(int argc, char* argv[]) {
     
     log_info(logger, "Worker listo y esperando...");
 
-    // Mandamos un mensaje al master para comprobar la conexion y recepcion
-    enviar_mensaje("Mando un mensaje desde worker", socket_master);
 
-    // Mandamos un mensaje al storage para comprobar la conexion y recepcion
-    enviar_mensaje("Mando un mensaje desde worker", socket_storage);
+
+    // pruebas de envio
+    tamanio_pagina = recibir_tamanio_pagina(socket_storage, id_worker);
+
+    log_info(logger, "Tamaño de página recibido del Storage: %d bytes", tamanio_pagina);
+
+    // Fin de la prueba
+
+
 
     // Mantener proceso vivo
     while (1) {

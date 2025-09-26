@@ -10,8 +10,11 @@ void* atender_cliente(void* arg) {
     int socket_cliente = *(int*)arg;
     free(arg);
 
+    int tamanio_pagina = 4096; // Pasar el DEFAULT_BLOCK_SIZE (obtenerlo de forma dinamica)
+    int id_worker;
+
     // Handshake con el cliente (worker)
-    if (handshake_servidor(socket_cliente) != 0) {
+    if (enviar_tamanio_pagina(socket_cliente, tamanio_pagina, &id_worker) != 0) {
         log_error(logger, "Handshake fallido con un cliente. Cerrando conexión.");
         close(socket_cliente);
         pthread_mutex_lock(&g_mutex_workers);
@@ -24,7 +27,7 @@ void* atender_cliente(void* arg) {
     int cant_actual = ++g_cantidad_workers;
     pthread_mutex_unlock(&g_mutex_workers);
 
-    log_info(logger, "Handshake exitoso. Se conecta Worker %d - Total workers: %d", socket_cliente, cant_actual);
+    log_info(logger, "Handshake exitoso. Se conecta Worker %d - Total workers: %d", id_worker, cant_actual);
 
     while (1) {
         // Recibo la instrucción (enum) enviada por el worker
@@ -215,7 +218,7 @@ void* atender_cliente(void* arg) {
     pthread_mutex_lock(&g_mutex_workers);
     cant_actual = --g_cantidad_workers;
     pthread_mutex_unlock(&g_mutex_workers);
-    log_info(logger, "Se desconecta Worker %d - Total workers: %d", socket_cliente, cant_actual);
+    log_info(logger, "Se desconecta Worker %d - Total workers: %d", id_worker, cant_actual);
 
     return NULL;
 }
