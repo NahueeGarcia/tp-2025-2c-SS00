@@ -40,6 +40,8 @@ void* atender_cliente(void* arg) {
         
         // Procesar según la instrucción recibida
         switch (instruccion) {
+            // En cada caso minimo enviar un ok si salio todo bien o un error si fallo algo
+
             case CREATE:
             /* De momento solo respondemos ok, despues se implementa
 
@@ -132,6 +134,10 @@ void* atender_cliente(void* arg) {
                 free(datos);
                 destruir_buffer(buffer);
                 */ 
+
+                // Enviarle al worker un buffer con las paginas leidas (y solicitadas)
+                // numero de pagina y valor (el contenido de la pagina)
+
                 log_info(logger, "READ recibido");
                 break;
 
