@@ -5,7 +5,6 @@
 #include <stdint.h>
 #include <sys/socket.h>
 
-
 int recibir_tamanio_pagina(int fd_conexion, int id_worker);
 
 #endif
