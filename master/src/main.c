@@ -1,5 +1,7 @@
 #include "../include/main.h"
 
+// pusheo a ver si todo esta bien
+
 config_master* config;
 t_log* logger;
 t_list* lista_trabajadores;
