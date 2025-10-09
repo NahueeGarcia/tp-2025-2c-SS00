@@ -1,23 +1,11 @@
 #include "../include/main.h"
 
-// pusheo a ver si todo esta bien
-
 config_master* config;
 t_log* logger;
 t_list* lista_trabajadores;
 t_queue* cola_consultas;
 pthread_mutex_t mutex_trabajadores;
 pthread_mutex_t mutex_cola;
-
-typedef struct{
-    int socket;
-    bool libre;
-} Trabajador;
-
-typedef struct{
-    int id;
-    char descripcion[64];
-} Consulta;
 
 int proximo_id_consulta = 0;
 

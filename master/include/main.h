@@ -29,6 +29,16 @@
 #include "../../utils/include/obtener_valores_config.h"
 #include "../../utils/include/estructuras.h"
 
+typedef struct{
+    int socket;
+    bool libre;
+} Trabajador;
+
+typedef struct{
+    int id;
+    char descripcion[64];
+} Consulta;
+
 extern config_master* config;
 extern t_log* logger;
 
@@ -39,5 +49,7 @@ extern t_log* logger;
 
 config_master* configuracion_master();
 void destruir_config(config_master* config);
+void* atender_cliente(void* argumento);
+void* planificador_fifo(void* _);
 
 #endif
