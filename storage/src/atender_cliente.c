@@ -27,7 +27,8 @@ void* atender_cliente(void* arg) {
     int cant_actual = ++g_cantidad_workers;
     pthread_mutex_unlock(&g_mutex_workers);
 
-    log_info(logger, "Handshake exitoso. Se conecta Worker %d - Total workers: %d", id_worker, cant_actual);
+    log_info(logger, "Handshake exitoso.");
+    log_info(logger, "##Se conecta Worker %d - Total workers: %d", id_worker, cant_actual);
 
     while (1) {
         // Recibo la instrucción (enum) enviada por el worker
@@ -41,6 +42,9 @@ void* atender_cliente(void* arg) {
         // Procesar según la instrucción recibida
         switch (instruccion) {
             // En cada caso minimo enviar un ok si salio todo bien o un error si fallo algo
+
+            // Tengo que obtener el QUERY_ID para los logs obligatorios, pero no se como obtenerlo
+            // Lo ideal seria que el worker me lo envie junto con la instruccion, pero no se si estaria bien
 
             case CREATE:
                 t_buffer* buffer = recibir_buffer(socket_cliente);
@@ -56,6 +60,8 @@ void* atender_cliente(void* arg) {
                 free(tag);
                 free(tamanio);
                 destruir_buffer(buffer);
+
+                log_info(logger, "##<QUERY_ID> - File Creado <NOMBRE_FILE>:<TAG>");
 
                 break;
 
@@ -73,6 +79,8 @@ void* atender_cliente(void* arg) {
                 free(tag);
                 free(tamanio);
                 destruir_buffer(buffer);
+
+                log_info(logger, "##<QUERY_ID> - File Truncado <NOMBRE_FILE>:<TAG> - Tamaño: <TAMAÑO>");
 
                 break;
 
@@ -95,6 +103,8 @@ void* atender_cliente(void* arg) {
                 free(contenido);
                 free(longitud);
                 destruir_buffer(buffer);
+
+                log_info(logger, "##<QUERY_ID> - Bloque Lógico Escrito <NOMBRE_FILE>:<TAG> - Número de Bloque: <BLOQUE>");
 
                 break;
 
@@ -128,6 +138,8 @@ void* atender_cliente(void* arg) {
                 // Enviarle al worker un buffer con las paginas leidas (y solicitadas)
                 // numero de pagina y valor (el contenido de la pagina)
 
+                log_info(logger, "##<QUERY_ID> - Bloque Lógico Leído <NOMBRE_FILE>:<TAG> - Número de Bloque: <BLOQUE>");
+
                 break;
 
             case TAG:
@@ -148,6 +160,8 @@ void* atender_cliente(void* arg) {
                 free(tag_destino);
                 destruir_buffer(buffer);
 
+                log_info(logger, "##<QUERY_ID> - Tag creado <NOMBRE_FILE>:<TAG>");
+
                 break;
 
             case COMMIT:
@@ -163,6 +177,8 @@ void* atender_cliente(void* arg) {
                 free(tag);
                 destruir_buffer(buffer);
 
+                log_info(logger, "##<QUERY_ID> - Commit de File:Tag <NOMBRE_FILE>:<TAG>");
+
                 break;
 
             case DELETE:
@@ -176,6 +192,8 @@ void* atender_cliente(void* arg) {
                 free(file);
                 free(tag);
                 destruir_buffer(buffer);
+
+                log_info(logger, "##<QUERY_ID> - Tag Eliminado <NOMBRE_FILE>:<TAG>");
 
                 break;
 
@@ -194,7 +212,7 @@ void* atender_cliente(void* arg) {
     pthread_mutex_lock(&g_mutex_workers);
     cant_actual = --g_cantidad_workers;
     pthread_mutex_unlock(&g_mutex_workers);
-    log_info(logger, "Se desconecta Worker %d - Total workers: %d", id_worker, cant_actual);
+    log_info(logger, "##Se desconecta Worker %d - Total workers: %d", id_worker, cant_actual);
 
     return NULL;
 }
