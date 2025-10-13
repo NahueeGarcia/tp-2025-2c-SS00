@@ -3,11 +3,11 @@
 // Todo esto me lo dio chatGPT, revisar bien
 
 // ---------- Parámetros que podés adaptar ----------
-static const uint32_t DEFAULT_BLOCK_SIZE = 4096; // reemplazar por config si existe
-static const char* FILES_DIR = "/Files";
-static const char* BLOCKS_DIR = "/Blocks";
-static const char* BITMAP_FILE = "/Bitmap/bitmap.bin";
-static const char* BLOCKS_INDEX_FILE = "/blocks_hash_index.config";
+const uint32_t DEFAULT_BLOCK_SIZE = 4096; // reemplazar por config si existe
+const char* FILES_DIR = "/Files";
+const char* BLOCKS_DIR = "/Blocks";
+const char* BITMAP_FILE = "/Bitmap/bitmap.bin";
+const char* BLOCKS_INDEX_FILE = "/blocks_hash_index.config";
 // formato metadata: archivo texto con:
  // SIZE=<bytes>\nSTATE=<WORK_IN_PROGRESS|COMMITED>\nBLOCKS=<b0>,<b1>,...,<bN>\n
 // --------------------------------------------------

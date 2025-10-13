@@ -43,8 +43,6 @@ void* atender_cliente(void* arg) {
             // En cada caso minimo enviar un ok si salio todo bien o un error si fallo algo
 
             case CREATE:
-            /* De momento solo respondemos ok, despues se implementa
-
                 t_buffer* buffer = recibir_buffer(socket_cliente);
                 char* file = buffer_read_string(buffer);
                 char* tag = buffer_read_string(buffer);
@@ -59,15 +57,9 @@ void* atender_cliente(void* arg) {
                 free(tamanio);
                 destruir_buffer(buffer);
 
-            */
-
-                log_info(logger, "CREATE recibido");
-
                 break;
 
             case TRUNCATE:
-            /* De momento solo respondemos ok, despues se implementa
-
                 t_buffer* buffer = recibir_buffer(socket_cliente);
                 char* file = buffer_read_string(buffer);
                 char* tag = buffer_read_string(buffer);
@@ -81,15 +73,10 @@ void* atender_cliente(void* arg) {
                 free(tag);
                 free(tamanio);
                 destruir_buffer(buffer);
-            */
-
-                log_info(logger, "TRUNCATE recibido");
 
                 break;
 
             case WRITE:
-            /* De momento solo respondemos ok, despues se implementa
-
                 t_buffer* buffer = recibir_buffer(socket_cliente);
                 char* file = buffer_read_string(buffer);
                 char* tag = buffer_read_string(buffer);
@@ -108,14 +95,10 @@ void* atender_cliente(void* arg) {
                 free(contenido);
                 free(longitud);
                 destruir_buffer(buffer);
-                */
 
-                log_info(logger, "WRITE recibido");
                 break;
 
             case READ:
-            /* De momento solo respondemos ok, despues se implementa
-
                 t_buffer* buffer = recibir_buffer(socket_cliente);
                 char* file = buffer_read_string(buffer);
                 char* tag = buffer_read_string(buffer);
@@ -128,6 +111,13 @@ void* atender_cliente(void* arg) {
                 
                 char* datos = storage_read_block(file, tag, direccion_base, tamanio);
 
+                // Enviar los datos leidos de vuelta al worker (revisar si esta bien)
+                t_buffer* respuesta = crear_buffer();
+                buffer_add_string(respuesta, datos); // O buffer_add_uint32 si es binario
+                enviar_buffer(socket_cliente, respuesta);
+                destruir_buffer(respuesta);
+                // hasta aca es lo que implemente para enviar al worker los datos leidos
+
                 free(file);
                 free(tag);
                 free(direccion_base);
@@ -138,12 +128,9 @@ void* atender_cliente(void* arg) {
                 // Enviarle al worker un buffer con las paginas leidas (y solicitadas)
                 // numero de pagina y valor (el contenido de la pagina)
 
-                log_info(logger, "READ recibido");
                 break;
 
             case TAG:
-            /* De momento solo respondemos ok, despues se implementa
-
                 t_buffer* buffer = recibir_buffer(socket_cliente);
                 char* file_origen = buffer_read_string(buffer);
                 char* tag_origen = buffer_read_string(buffer);
@@ -160,13 +147,10 @@ void* atender_cliente(void* arg) {
                 free(file_destino);
                 free(tag_destino);
                 destruir_buffer(buffer);
-                */
 
-                log_info(logger, "TAG recibido");
                 break;
 
             case COMMIT:
-            /* De momento solo respondemos ok, despues se implementa
                 t_buffer* buffer = recibir_buffer(socket_cliente);
                 char* file = buffer_read_string(buffer);
                 char* tag = buffer_read_string(buffer);
@@ -178,27 +162,21 @@ void* atender_cliente(void* arg) {
                 free(file);
                 free(tag);
                 destruir_buffer(buffer);
-                */
 
-                log_info(logger, "COMMIT recibido");
                 break;
 
             case DELETE:
-            /* De momento solo respondemos ok, despues se implementa
-
                 t_buffer* buffer = recibir_buffer(socket_cliente);
                 char* file = buffer_read_string(buffer);
                 char* tag = buffer_read_string(buffer);
 
                 log_info(logger, "DELETE recibido: file=%s, tag=%s", file, tag);
-                // Falta codear la función storage_delete
                 storage_delete(file, tag);
 
                 free(file);
                 free(tag);
                 destruir_buffer(buffer);
-                */
-                log_info(logger, "DELETE recibido");
+
                 break;
 
             case END:
@@ -210,14 +188,6 @@ void* atender_cliente(void* arg) {
                 log_error(logger, "Instrucción desconocida");
                 break;
         }
-
-        // Por ahora respondemos "OK" a todo
-        const char* respuesta = "OK";
-        if (send(socket_cliente, respuesta, strlen(respuesta) + 1, MSG_NOSIGNAL) <= 0) {
-            log_warning(logger, "Error al enviar respuesta al Worker");
-            break;
-        }
-
     }
 
     close(socket_cliente);
@@ -228,38 +198,3 @@ void* atender_cliente(void* arg) {
 
     return NULL;
 }
-
-
-
-    
-/* Este es el que hizo cata pero tiena unos errores
-void atender_cliente(int socket_cliente, t_log* logger) {
-    // Simulación: recibir un string y devolver "OK"
-    signal(SIGPIPE, SIG_IGN);
-    pthread_mutex-lock(&g_mutex_workers);
-    int cant_actual= ++g_cantidad_workers;
-    pthread_mutex_unlock(&g_mutex_workers);
-    log_info(logger, "##Se conecta el Worker %d - Cantidad de Workers: %d", socket_cliente, cant_actual);
-
-    //para varios mensajes por la misma conexion
-    for(;;){
-        char buffer[128] = {0};
-        ssize_t leidos=recv(socket_cliente, buffer, sizeof(buffer)-1, 0);
-        if(leidos<=0) break;
-        buffer[leidos]='\0';
-        log_info(logger, "Recibí mensaje: %s", buffer);
-
-        const char* respuesta = "OK";
-        if(send(socket_cliente, respuesta, strlen(respuesta) + 1, MSG_NOSIGNAL)<=0){
-            break;
-        }
-        log_info(logger, "Respondí OK");
-    
-    }
-    close(socket_cliente);
-    pthread_mutex_lock(&g_mutex_workers);
-    cant_actual = --g_cantidad_workers;
-    pthread_mutex_unlock(&g_mutex_workers);
-    log_info(logger, "Se desconecta el worker %d - Cantidad de workers: %d", socket_cliente, cant_actual);
-}
-*/
