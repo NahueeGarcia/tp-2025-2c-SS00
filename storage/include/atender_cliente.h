@@ -14,6 +14,7 @@
 #include <commons/log.h>   // para t_log, log_info, log_error, log_warning
 #include "funciones_propias.h"      // donde estén storage_create, storage_truncate...
 #include "handshakes.h"     // donde esté handshake_servidor
+#include "retardos.h"       // donde esté aplicar_retardo_operacion, aplicar_retardo_acceso_bloque
 
 /* Ver cuales de estos necesito */
 #include "../../utils/include/conexion.h"

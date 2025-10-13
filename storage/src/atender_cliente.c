@@ -47,6 +47,8 @@ void* atender_cliente(void* arg) {
             // Lo ideal seria que el worker me lo envie junto con la instruccion, pero no se si estaria bien
 
             case CREATE:
+                aplicar_retardo_operacion();
+
                 t_buffer* buffer = recibir_buffer(socket_cliente);
                 char* file = buffer_read_string(buffer);
                 char* tag = buffer_read_string(buffer);
@@ -66,6 +68,8 @@ void* atender_cliente(void* arg) {
                 break;
 
             case TRUNCATE:
+                aplicar_retardo_operacion();
+
                 t_buffer* buffer = recibir_buffer(socket_cliente);
                 char* file = buffer_read_string(buffer);
                 char* tag = buffer_read_string(buffer);
@@ -85,6 +89,8 @@ void* atender_cliente(void* arg) {
                 break;
 
             case WRITE:
+                aplicar_retardo_operacion();
+
                 t_buffer* buffer = recibir_buffer(socket_cliente);
                 char* file = buffer_read_string(buffer);
                 char* tag = buffer_read_string(buffer);
@@ -109,6 +115,8 @@ void* atender_cliente(void* arg) {
                 break;
 
             case READ:
+                aplicar_retardo_operacion();
+
                 t_buffer* buffer = recibir_buffer(socket_cliente);
                 char* file = buffer_read_string(buffer);
                 char* tag = buffer_read_string(buffer);
@@ -143,6 +151,8 @@ void* atender_cliente(void* arg) {
                 break;
 
             case TAG:
+                aplicar_retardo_operacion();
+
                 t_buffer* buffer = recibir_buffer(socket_cliente);
                 char* file_origen = buffer_read_string(buffer);
                 char* tag_origen = buffer_read_string(buffer);
@@ -165,6 +175,8 @@ void* atender_cliente(void* arg) {
                 break;
 
             case COMMIT:
+                aplicar_retardo_operacion();
+
                 t_buffer* buffer = recibir_buffer(socket_cliente);
                 char* file = buffer_read_string(buffer);
                 char* tag = buffer_read_string(buffer);
@@ -182,6 +194,8 @@ void* atender_cliente(void* arg) {
                 break;
 
             case DELETE:
+                aplicar_retardo_operacion();
+
                 t_buffer* buffer = recibir_buffer(socket_cliente);
                 char* file = buffer_read_string(buffer);
                 char* tag = buffer_read_string(buffer);
@@ -198,6 +212,8 @@ void* atender_cliente(void* arg) {
                 break;
 
             case END:
+                aplicar_retardo_operacion();
+                
                 log_info(logger, "Recibida instrucción END (cierra worker)");
                 break;
 
