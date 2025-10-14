@@ -6,18 +6,19 @@ t_list* lista_trabajadores;
 t_queue* cola_consultas;
 pthread_mutex_t mutex_trabajadores;
 pthread_mutex_t mutex_cola;
+pthread_mutex_t mutex_id_consulta;
 
 int proximo_id_consulta = 0;
 
 //lectura de configuracion
-config_master* configuracion_master(){
+config_master* configuracion_master(char* path_config){
     config_master* config = malloc(sizeof(config_master));
     if (config == NULL) {
         perror("malloc");
         exit(EXIT_FAILURE);
     }
 
-    config->config = iniciar_config("master.config");
+    config->config = iniciar_config(path_config);
     config->puerto_escucha = config_get_string_value(config->config, "PUERTO_ESCUCHA");
     config->algoritmo_planificacion = config_get_string_value(config->config, "ALGORITMO_PLANIFICACION");
     config->tiempo_aging = config_get_int_value(config->config, "TIEMPO_AGING");
@@ -50,7 +51,12 @@ void* atender_cliente(void* argumento){
     } else {
         pthread_mutex_lock(&mutex_cola);
         Consulta* consulta = malloc(sizeof(Consulta));
+        // falta semaforo para proteger el id
+        
+        pthread_mutex_lock(&mutex_id_consulta);
         consulta->id = proximo_id_consulta++;
+        pthread_mutex_unlock(&mutex_id_consulta);
+        
         sprintf(consulta->descripcion, "Consulta generada por socket %d", socket_cliente);
         queue_push(cola_consultas, consulta);
         pthread_mutex_unlock(&mutex_cola);
@@ -114,19 +120,24 @@ void* planificador_fifo(void* _) {
 }
 
 int main(int argc, char* argv[]) {
-    // Abrimos config
-    config = configuracion_master();
+    
+    if(argc<2){
+        printf("Uso: %s [archivo_config]\n", argv[0]);
+        exit(EXIT_FAILURE);
+    }
+    // Abro config
+    config = configuracion_master(argv[1]);
 
-    // Iniciamos logger
+    // Inicio logger
     logger = iniciar_logger("master_logs.log", "MASTER_LOGGER", true, config->log_level);
 
-    // Logueamos
+   
     log_debug(logger, "Nivel de log: %s", log_level_as_string(config->log_level));
     log_debug(logger, "Puerto de escucha: %s", config->puerto_escucha);
     log_debug(logger, "Algoritmo de planificación: %s", config->algoritmo_planificacion);
     log_debug(logger, "Tiempo de Aging: %d", config->tiempo_aging);
 
-    // Iniciamos servidor
+    // Inicio servidor
     int fd_escucha = iniciar_servidor(config->puerto_escucha);
     log_info(logger, "Master listo en puerto %s", config->puerto_escucha);
 
@@ -135,6 +146,7 @@ int main(int argc, char* argv[]) {
     cola_consultas = queue_create();
     pthread_mutex_init(&mutex_trabajadores, NULL);
     pthread_mutex_init(&mutex_cola, NULL);
+    pthead_mutex_init(&mutex_id_consulta, NULL);
 
     //hilo planificador FIFO
     pthread_t hilo_planificador;
@@ -159,6 +171,13 @@ int main(int argc, char* argv[]) {
     close(fd_escucha);
     destruir_config(config);
     log_destroy(logger);
+
+
+    //libero recursos por buena practica aunque nunca llega aca
+    pthread_mutex_destroy(&mutex_trabajadores);
+    pthread_mutex_destroy(&mutex_cola);
+    pthread_mutex_destroy(&mutex_id_consulta);
+
 
     return 0;
 }

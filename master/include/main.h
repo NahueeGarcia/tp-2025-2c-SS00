@@ -47,7 +47,7 @@ extern t_log* logger;
 // Por ejemplo:
 // void funcion_ejemplo_1();
 
-config_master* configuracion_master();
+config_master* configuracion_master(char* path_config);
 void destruir_config(config_master* config);
 void* atender_cliente(void* argumento);
 void* planificador_fifo(void* _);
