@@ -81,5 +81,6 @@ void* planificador_fifo(void* _);
 void* planificador_prioridades(void* _);
 void* hilo_aging(void* _);
 void encolar_por_prioridad(Consulta* consulta);
+void remover_worker_por_socket(int socket);
 
 #endif

@@ -89,11 +89,9 @@ void* atender_cliente(void* argumento){
                  socket_cliente, total);
 
         char sink;
-        while (recv(socket_cliente, &sink, 1, 0) > 0) { /* noop */ }
+        while (recv(socket_cliente, &sink, 1, 0) > 0) { /* no-op */ }
 
-        // Desconexión del Worker
-        // TODO: removerlo de lista_trabajadores y, si estaba ejecutando algo, manejar desalojo/finalización
-        log_info(logger, "## Se desconecta el Worker %d - Cantidad total de Workers: %d", socket_cliente, total - 1);
+        remover_worker_por_socket(socket_cliente);
         close(socket_cliente);
         return NULL;
     }
@@ -196,6 +194,7 @@ void* planificador_fifo(void* _) {
             pthread_mutex_lock(&mutex_trabajadores);
             w->libre = true;
             pthread_mutex_unlock(&mutex_trabajadores);
+            free(consulta);
             }
             else {
                 pthread_mutex_unlock(&mutex_trabajadores);
@@ -249,6 +248,7 @@ void* planificador_prioridades(void* _) {
             pthread_mutex_lock(&mutex_trabajadores);
             w->libre = true;
             pthread_mutex_unlock(&mutex_trabajadores);
+            free(consulta);
             } else {
                 // No hay Worker libre → reencolamos
                 pthread_mutex_unlock(&mutex_trabajadores);
@@ -285,6 +285,32 @@ void* hilo_aging(void* _) {
     }
     return NULL;
 }
+
+//remover worker al desconectarse 
+void remover_worker_por_socket(int socket) {
+    pthread_mutex_lock(&mutex_trabajadores);
+
+    // Buscar el índice del worker por su socket
+    int idx = -1;
+    for (int i = 0; i < list_size(lista_trabajadores); i++) {
+        Trabajador* t = (Trabajador*)list_get(lista_trabajadores, i);
+        if (t && t->socket == socket) {
+            idx = i;
+            break;
+        }
+    }
+    //con  list_remove lo sacamos de la lista 
+    if (idx >= 0) {
+        Trabajador* t = (Trabajador*)list_remove(lista_trabajadores, idx);
+        free(t); // liberar la memoria del worker
+    }
+
+    int total = list_size(lista_trabajadores);
+    pthread_mutex_unlock(&mutex_trabajadores);
+
+    log_info(logger, "## Se desconecta el Worker %d - Cantidad total de Workers: %d", socket, total);
+}
+
 
 
 
