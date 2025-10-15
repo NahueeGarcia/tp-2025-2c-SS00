@@ -33,44 +33,129 @@ void destruir_config(config_master* config){
     config_destroy(config->config);
     free(config);
 }
+
+static int recv_all(int fd, void* buf, size_t len) {
+    size_t got = 0; ssize_t n;
+    while (got < len) {
+        n = recv(fd, (char*)buf + got, len - got, 0);
+        if (n <= 0) return -1;
+        got += (size_t)n;
+    }
+    return 0;
+}
+
+//encolar por prioridad 
+void encolar_por_prioridad(Consulta* consulta) {
+    t_list* lista_ready = (t_list*) cola_consultas->elements;
+    bool insertado = false;
+
+    for (int i = 0; i < list_size(lista_ready); i++) {
+        Consulta* actual = list_get(lista_ready, i);
+        if (consulta->prioridad < actual->prioridad) { // menor número = mayor prioridad
+            list_add_in_index(lista_ready, i, consulta);
+            insertado = true;
+            break;
+        }
+    }
+
+    if (!insertado) {
+        list_add(lista_ready, consulta);
+    }
+}
+
 //atender clientes (workers y query controls)
 void* atender_cliente(void* argumento){
     int socket_cliente = *(int*)argumento;
     free(argumento);
 
-    if (socket_cliente % 2 == 0) {
+    int tipo_cliente;
+    if (recv_all(socket_cliente, &tipo_cliente, sizeof(int)) < 0) {
+        log_error(logger, "Error recibiendo handshake del cliente (socket %d)", socket_cliente);
+        close(socket_cliente);
+        return NULL;
+    }
+
+    //HANDSHAKE WORKER 
+    if (tipo_cliente == HANDSHAKE_WORKER) { // 1 = Worker   
         pthread_mutex_lock(&mutex_trabajadores);
         Trabajador* trabajador = malloc(sizeof(Trabajador));
         trabajador->socket = socket_cliente;
         trabajador->libre = true;
         list_add(lista_trabajadores, trabajador);
+        int total = list_size(lista_trabajadores);
         pthread_mutex_unlock(&mutex_trabajadores);
 
-        log_info(logger, "## Nuevo Worker conectado (socket %d) - Total: %d",
-                 socket_cliente, list_size(lista_trabajadores));
-    } else {
-        pthread_mutex_lock(&mutex_cola);
+        log_info(logger, "## Se conecta un Worker (socket %d) - Total: %d",
+                 socket_cliente, total);
+
+        char sink;
+        while (recv(socket_cliente, &sink, 1, 0) > 0) { /* noop */ }
+
+        // Desconexión del Worker
+        // TODO: removerlo de lista_trabajadores y, si estaba ejecutando algo, manejar desalojo/finalización
+        log_info(logger, "## Se desconecta el Worker %d - Cantidad total de Workers: %d", socket_cliente, total - 1);
+        close(socket_cliente);
+        return NULL;
+    }
+
+
+    //HADCHAKE QUERY CONTROL 
+    else if (tipo_cliente == HANDSHAKE_QUERY_CONTROL) { // 2 = Query Control
+        t_op_code op_code;
+        if (recv_all(socket_cliente, &op_code, sizeof(t_op_code)) < 0) {
+            log_error(logger, "Error recibiendo op_code del Query Control (socket %d)", socket_cliente);
+            close(socket_cliente);
+            return NULL;
+        }
+
+        if (op_code != OP_EJECUTAR_QUERY) {
+            log_warning(logger, "Query Control (socket %d) envió op_code inesperado %d",
+                        socket_cliente, op_code);
+            close(socket_cliente);
+            return NULL;
+        } 
+        qc_msg_t msg;
+        if (recv_all(socket_cliente, &msg, sizeof(msg)) < 0) {
+            log_error(logger, "Error recibiendo datos de Query Control (socket %d)", socket_cliente);
+            close(socket_cliente);
+            return NULL;
+        }
+
         Consulta* consulta = malloc(sizeof(Consulta));
-        // falta semaforo para proteger el id
-        
         pthread_mutex_lock(&mutex_id_consulta);
         consulta->id = proximo_id_consulta++;
         pthread_mutex_unlock(&mutex_id_consulta);
-        
-        sprintf(consulta->descripcion, "Consulta generada por socket %d", socket_cliente);
-        queue_push(cola_consultas, consulta);
+
+        consulta->prioridad = (int)msg.prioridad;
+        consulta->estado = READY;
+        consulta->program_counter = 0;
+        strncpy(consulta->descripcion, msg.path, sizeof(consulta->descripcion) - 1);
+        consulta->descripcion[sizeof(consulta->descripcion) - 1] = '\0';
+
+        pthread_mutex_lock(&mutex_cola);
+        if (strcmp(config->algoritmo_planificacion, "PRIORIDADES") == 0)
+            encolar_por_prioridad(consulta);
+        else
+            queue_push(cola_consultas, consulta);
         pthread_mutex_unlock(&mutex_cola);
 
-        log_info(logger, "## Nuevo Query conectado (socket %d) -> Encolada '%s'",
-                 socket_cliente, consulta->descripcion);
-    }
+        log_info(logger, "## Se conecta un Query Control (socket %d) -> Encolada '%s' con prioridad %d (Id %d)",
+                 socket_cliente, consulta->descripcion, consulta->prioridad, consulta->id);
 
-    while (1) {
-        sleep(2);
+        // Mantener conexión para detectar desconexión del QC
+        char sink;
+        while (recv(socket_cliente, &sink, 1, 0) > 0) { /* no-op */ }
+        log_info(logger, "## Se desconecta un Query Control (socket %d)", socket_cliente);
+        close(socket_cliente);
+        return NULL;
     }
+    
 
-    close(socket_cliente);
-    return NULL;
+    else {
+        log_warning(logger, "Cliente desconocido (socket %d) - Handshake: %d", socket_cliente, tipo_cliente);
+        close(socket_cliente);
+        return NULL;
+    }
 }
 
 //planificador FIFO
@@ -80,44 +165,128 @@ void* planificador_fifo(void* _) {
         bool hay_consulta = !queue_is_empty(cola_consultas);
         pthread_mutex_unlock(&mutex_cola);
 
-        if (hay_consulta) {
+        if (!hay_consulta) {usleep(200000); continue;}
             pthread_mutex_lock(&mutex_cola);
             Consulta* consulta = queue_pop(cola_consultas);
             pthread_mutex_unlock(&mutex_cola);
 
             pthread_mutex_lock(&mutex_trabajadores);
-            Trabajador* trabajador_disponible = NULL;
+            Trabajador* w = NULL;
             for (int i = 0; i < list_size(lista_trabajadores); i++) {
-                Trabajador* candidato = list_get(lista_trabajadores, i);
-                if (candidato->libre) {
-                    trabajador_disponible = candidato;
+                Trabajador* cand = list_get(lista_trabajadores, i);
+                if (cand->libre) {
+                    w = cand;
                     break;
                 }
             }
 
-            if (trabajador_disponible != NULL) {
-                trabajador_disponible->libre = false;
-                pthread_mutex_unlock(&mutex_trabajadores);
+            if (w) {
+            w->libre = false;
+            pthread_mutex_unlock(&mutex_trabajadores);
 
-                log_info(logger, ">>FIFO: Se asigna consulta %d ('%s') al Worker socket %d", consulta->id, consulta->descripcion, trabajador_disponible->socket);
-                sleep(1);
+            log_info(logger, "## Se envía la Query %d ('%s') al Worker %d",
+                     consulta->id, consulta->descripcion, w->socket);
 
-                pthread_mutex_lock(&mutex_trabajadores);
-                trabajador_disponible->libre = true;
-                pthread_mutex_unlock(&mutex_trabajadores);
-            } else {
+            // TODO: enviarle la query real al Worker y esperar resultados
+            sleep(2);
+
+            log_info(logger, "## Se terminó la Query %d en el Worker %d",
+                     consulta->id, w->socket);
+
+            pthread_mutex_lock(&mutex_trabajadores);
+            w->libre = true;
+            pthread_mutex_unlock(&mutex_trabajadores);
+            }
+            else {
                 pthread_mutex_unlock(&mutex_trabajadores);
                 pthread_mutex_lock(&mutex_cola);
                 queue_push(cola_consultas, consulta);
                 pthread_mutex_unlock(&mutex_cola);
                 usleep(200000); // Espera 0.2 segundos y reintenta
             }
-        } else {
-            usleep(200000); // Espera hasta que haya una consulta
-        }
     }
     return NULL;
 }
+
+
+//planificador por prioridades con desalojo
+void* planificador_prioridades(void* _) {
+    while (1) {
+        pthread_mutex_lock(&mutex_cola);
+        bool hay_consulta = !queue_is_empty(cola_consultas);
+        pthread_mutex_unlock(&mutex_cola);
+
+        if (!hay_consulta) {usleep(200000); continue;}
+        pthread_mutex_lock(&mutex_cola);
+        Consulta* consulta = queue_pop(cola_consultas);
+        pthread_mutex_unlock(&mutex_cola);
+
+        pthread_mutex_lock(&mutex_trabajadores);
+        Trabajador* w = NULL;
+
+        // Buscar Worker libre
+        for (int i = 0; i < list_size(lista_trabajadores); i++) {
+            Trabajador* cand = list_get(lista_trabajadores, i);
+            if (cand->libre) {
+                w = cand;
+                break;
+            }
+        }
+
+        if (w){
+            w->libre = false;
+            pthread_mutex_unlock(&mutex_trabajadores);
+
+            log_info(logger, "## Se envía la Query %d ('%s') (prioridad %d) al Worker %d",
+                     consulta->id, consulta->descripcion, consulta->prioridad, w->socket);
+
+            // TODO: enviarle datos reales al Worker; agregar preempción si llega una mejor
+            sleep(2);
+
+            log_info(logger, "## Se terminó la Query %d en el Worker %d",
+                     consulta->id, w->socket);
+
+            pthread_mutex_lock(&mutex_trabajadores);
+            w->libre = true;
+            pthread_mutex_unlock(&mutex_trabajadores);
+            } else {
+                // No hay Worker libre → reencolamos
+                pthread_mutex_unlock(&mutex_trabajadores);
+                pthread_mutex_lock(&mutex_cola);
+                encolar_por_prioridad(consulta);
+                pthread_mutex_unlock(&mutex_cola);
+                usleep(200000);
+            }
+        
+    }
+
+    return NULL;
+}
+
+//hilo de aging 
+void* hilo_aging(void* _) {
+    while (1) {
+        usleep(config->tiempo_aging * 1000); 
+        pthread_mutex_lock(&mutex_cola);
+
+        t_list* lista_ready = (t_list*) cola_consultas->elements;
+        for (int i = 0; i < list_size(lista_ready); i++) {
+            Consulta* c = list_get(lista_ready, i);
+            int anterior = c->prioridad;
+            if (c->prioridad > 0) c->prioridad--; // reduce número = sube prioridad
+
+            if (anterior != c->prioridad) {
+                log_info(logger, "## %d Cambio de prioridad: %d -> %d",
+                         c->id, anterior, c->prioridad);
+            }
+        }
+
+        pthread_mutex_unlock(&mutex_cola);
+    }
+    return NULL;
+}
+
+
 
 int main(int argc, char* argv[]) {
     
@@ -146,15 +315,31 @@ int main(int argc, char* argv[]) {
     cola_consultas = queue_create();
     pthread_mutex_init(&mutex_trabajadores, NULL);
     pthread_mutex_init(&mutex_cola, NULL);
-    pthead_mutex_init(&mutex_id_consulta, NULL);
+    pthread_mutex_init(&mutex_id_consulta, NULL);
 
     //hilo planificador FIFO
     pthread_t hilo_planificador;
-    pthread_create (&hilo_planificador, NULL, planificador_fifo, NULL);
+    
+    if (strcmp(config->algoritmo_planificacion, "FIFO") == 0) {
+        pthread_create(&hilo_planificador, NULL, planificador_fifo, NULL);
+        log_info(logger, "Planificador FIFO iniciado.");
+    } else if (strcmp(config->algoritmo_planificacion, "PRIORIDADES") == 0) {
+        pthread_create(&hilo_planificador, NULL, planificador_prioridades, NULL);
+        log_info(logger, "Planificador por Prioridades iniciado.");
+
+        if (config->tiempo_aging > 0) {
+            pthread_t hilo_aging_id;
+            pthread_create(&hilo_aging_id, NULL, hilo_aging, NULL);
+            pthread_detach(hilo_aging_id);
+            log_info(logger, "Hilo de Aging iniciado (cada %d ms).", config->tiempo_aging);
+        }
+    }
+
+
     pthread_detach(hilo_planificador);
 
 
-    
+    //aceptar clientes
 
     while (1) {
         int *fd_conexion_ptr = malloc(sizeof(int));
