@@ -39,9 +39,16 @@ typedef struct __attribute__((packed)) {
     char     path[QC_PATH_MAX];   // null-terminated
 } qc_msg_t;
 
+#define OP_EJECUTAR_QUERY  10   // ya lo usan QC y Master
+#define OP_DESALOJAR       50   // Master -> Worker
+#define OP_FIN_QUERY_OK    20   // Worker -> Master (fin normal)
+#define OP_DESALOJO_OK     51   // Worker -> Master (responde con PC)
+
+
 typedef struct{
     int socket;
     bool libre;
+    Consulta* ejecutando;
 } Trabajador;
 
 typedef enum {
@@ -50,7 +57,7 @@ typedef enum {
     EXIT
 } estado_query;
 
-typedef struct{
+typedef struct Consulta{
     int id;
     char descripcion[64];
     int prioridad;
@@ -82,5 +89,7 @@ void* planificador_prioridades(void* _);
 void* hilo_aging(void* _);
 void encolar_por_prioridad(Consulta* consulta);
 void remover_worker_por_socket(int socket);
+void  asignar_a_worker(Trabajador* w, Consulta* c); // envía OP_EJECUTAR_QUERY + payload
+void* worker_listener(void* arg);   // hilo por-worker: recibe FIN_OK, etc.
 
 #endif
