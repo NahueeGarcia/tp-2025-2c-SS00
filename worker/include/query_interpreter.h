@@ -26,6 +26,13 @@ typedef enum {
     NO_EXISTE
 } t_instruccion;
 
+// Estructura para las solicitudes de query
+typedef struct {
+    char* path;
+    int pc;
+    int query_id;
+} t_solicitud_query;
+
 // Una instrucción con su tipo y parámetros
 typedef struct {
     t_instruccion instruccion;
@@ -34,7 +41,7 @@ typedef struct {
 
 // Una Query completa con sus instrucciones
 typedef struct {
-    long id;
+    int id;
     char* path;
     t_list* instrucciones;  // lista de t_query_instruccion*
 } t_query;
@@ -42,10 +49,10 @@ typedef struct {
 t_instruccion string_a_instruccion(char* instr_str);
 char* instruccion_a_string(t_instruccion instruccion);
 t_query_instruccion* parse_line(char* linea);
-t_query* interpretar_query(char* path);
+t_query* interpretar_query(char* path, int query_id);
 void cargar_query(t_query* query);
 
-t_query_instruccion* obtener_query_instruccion(char* path, uint64_t pc);
+t_query_instruccion* obtener_query_instruccion(char* path, uint64_t pc, int query_id);
 void separar_file_tag(const char* parametro, char** file, char** tag);
 
 void worker_create(char* file, char* tag, int tamanio, int socket);
@@ -66,7 +73,7 @@ void worker_end(int socket);
 
 int obtener_direccion_fisica(int direccion_base, char* file, char* tag);
 
-void ejecutar_instruccion(t_query_instruccion* query_instruccion, long query_id, int socket_storage, int socket_master);
+void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, int socket_storage, int socket_master);
 
 t_pagina* deserealizar_pagina(t_buffer* paquete_pagina);
 

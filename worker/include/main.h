@@ -18,7 +18,7 @@
 #include "../../utils/include/mensaje.h"
 #include "../../utils/include/paquete.h"
 #include "memoria_interna.h"
-#include "handshakes.h"
+#include "comunicacion.h"
 
 
 extern config_worker* config;

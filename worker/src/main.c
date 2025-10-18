@@ -30,17 +30,6 @@ int main(int argc, char* argv[]) {
     // Iniciamos logger
     t_log* logger = iniciar_logger("worker_logs.log", "WORKER_LOGGER", true, config->log_level);
 
-    // Log datos obtenidos
-    log_debug(logger, "LOG_LEVEL: %s", log_level_as_string(config->log_level));
-    log_debug(logger, "IP_MASTER: %s", config->ip_master);
-    log_debug(logger, "PUERTO_MASTER: %s", config->puerto_master);
-    log_debug(logger, "IP_STORAGE: %s", config->ip_storage);
-    log_debug(logger, "PUERTO_STORAGE: %s", config->puerto_storage);
-    log_debug(logger, "TAM_MEMORIA: %d", config->tam_memoria);
-    log_debug(logger, "RETARDO_MEMORIA: %d", config->retardo_memoria);
-    log_debug(logger, "ALGORITMO_REEMPLAZO: %s", config->algoritmo_reemplazo);
-    log_debug(logger, "PATH_SCRIPTS: %s", config->path_scripts);
-
     // Conexión al Master
     int socket_master = crear_conexion(config->ip_master, config->puerto_master);
     if (socket_master == -1) {
@@ -49,7 +38,7 @@ int main(int argc, char* argv[]) {
         log_destroy(logger);
         exit(EXIT_FAILURE);
     }
-    log_info(logger, "Conexión exitosa al Master en %s:%s", config->ip_master, config->puerto_master);
+    log_debug(logger, "Conexión exitosa al Master en %s:%s", config->ip_master, config->puerto_master);
 
     // Conexión al Storage
     int socket_storage = crear_conexion(config->ip_storage, config->puerto_storage);
@@ -60,31 +49,20 @@ int main(int argc, char* argv[]) {
         log_destroy(logger);
         exit(EXIT_FAILURE);
     }
-    log_info(logger, "Conexión exitosa al Storage en %s:%s", config->ip_storage, config->puerto_storage);
+    log_debug(logger, "Conexión exitosa al Storage en %s:%s", config->ip_storage, config->puerto_storage);
 
-
-
-    // Aca habria que programarle logica al worker, de momento solo mantiene vivo el proceso
-    
-    log_info(logger, "Worker listo y esperando...");
-
-
-
-    // pruebas de envio
+    // Pruebas de envio
+    enviar_id(socket_master, id_worker);
     tamanio_pagina = recibir_tamanio_pagina(socket_storage, id_worker);
 
-    log_info(logger, "Tamaño de página recibido del Storage: %d bytes", tamanio_pagina);
+    log_debug(logger, "Tamaño de página recibido del Storage: %d bytes", tamanio_pagina);
 
-    // Fin de la prueba
-
-
-
-    // Mantener proceso vivo
+    // Planteo el ciclo de instrucción
     while (1) {
-        sleep(1);   // evita que consuma CPU al pedo
+        t_solicitud_query* sol_query = recibir_solicitud_query(socket_master);
+        t_query_instruccion* query_instruccion = obtener_query_instruccion(sol_query->path, sol_query->pc, sol_query->query_id);
+        ejecutar_instruccion(query_instruccion, sol_query->query_id, socket_storage, socket_master);
     }
-
-    // Hasta aca es para que se quede vivo el modulo, programar mas tarde
 
     // Cerramos conexiones y liberamos recursos antes de terminar
     close(socket_master);

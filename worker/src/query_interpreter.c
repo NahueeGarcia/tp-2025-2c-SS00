@@ -61,7 +61,7 @@ t_query_instruccion* parse_line(char* linea){
     return instr;
 }
 
-t_query* interpretar_query(char* path){ 
+t_query* interpretar_query(char* path, int query_id){ 
     // Inicializo la estructura
     t_query* query = malloc(sizeof(t_query));
     if(query == NULL) {
@@ -81,6 +81,7 @@ t_query* interpretar_query(char* path){
     strcat(ruta_archivo_query, path);
 
     // Inicializamos los campos
+    query->id = query_id;
     query->path = ruta_archivo_query;
     query->instrucciones = list_create();
 
@@ -108,7 +109,7 @@ void cargar_query(t_query* query){
     list_add(queries, query);
 }
 
-t_query_instruccion* obtener_query_instruccion(char* path, uint64_t pc){
+t_query_instruccion* obtener_query_instruccion(char* path, uint64_t pc, int query_id){
     bool comparar_path(void* elemento) {
         t_query* q = (t_query*) elemento;
         return strcmp(q->path, path) == 0;
@@ -116,7 +117,7 @@ t_query_instruccion* obtener_query_instruccion(char* path, uint64_t pc){
 
     t_query* query = list_find(queries, comparar_path);
     if( !query ){
-        query = interpretar_query(path);
+        query = interpretar_query(path, query_id);
         cargar_query(query);
     }
 
@@ -127,7 +128,7 @@ t_query_instruccion* obtener_query_instruccion(char* path, uint64_t pc){
     t_query_instruccion* instruccion_pedida = list_get(query->instrucciones, (int) pc);
 
     // Log Obligatorio
-    log_info(logger, "## Query %ld: FETCH - Program Counter: %li - %s", query->id, pc, instruccion_a_string(instruccion_pedida->instruccion));
+    log_info(logger, "## Query %i: FETCH - Program Counter: %li - %s", query->id, pc, instruccion_a_string(instruccion_pedida->instruccion));
 
     return instruccion_pedida;
 }
@@ -488,7 +489,7 @@ int obtener_direccion_fisica(int direccion_base, char* file, char* tag){
     return pagina->frame * tamanio_pagina + offset;
 }
 
-void ejecutar_instruccion(t_query_instruccion* query_instruccion, long query_id, int socket_storage, int socket_master){
+void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, int socket_storage, int socket_master){
 
     switch( query_instruccion->instruccion ){
     case CREATE:{
@@ -542,7 +543,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, long query_id,
         int direccion_fisica = obtener_direccion_fisica(atoi(direccion_base), file, tag);
 
         // Log Obligatorio
-        log_info(logger, "Query %ld: Acción: ESCRIBIR - Dirección Física: %i - Valor: %s", query_id, direccion_fisica, contenido);
+        log_info(logger, "Query %i: Acción: ESCRIBIR - Dirección Física: %i - Valor: %s", query_id, direccion_fisica, contenido);
 
         // Liberar memoria después de usar
         free(file);
@@ -570,7 +571,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, long query_id,
         int direccion_fisica = obtener_direccion_fisica(atoi(direccion_base), file, tag);
 
         // Log Obligatorio
-        log_info(logger, "Query %ld: Acción: LEER - Dirección Física: %i - Valor: %s", query_id, direccion_fisica, datos_leidos);
+        log_info(logger, "Query %i: Acción: LEER - Dirección Física: %i - Valor: %s", query_id, direccion_fisica, datos_leidos);
 
         // Liberar memoria después de usar
         destruir_buffer(buffer);
@@ -665,7 +666,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, long query_id,
     char* instruccion = instruccion_a_string(query_instruccion->instruccion);
 
     // Log obligatorio
-    log_info(logger, "## Query %ld: - Instrucción realizada: %s", query_id, instruccion);
+    log_info(logger, "## Query %i: - Instrucción realizada: %s", query_id, instruccion);
 }
 
 t_pagina* deserealizar_pagina(t_buffer* paquete_pagina){
