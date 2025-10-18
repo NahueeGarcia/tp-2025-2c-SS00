@@ -1,7 +1,5 @@
 #include "../include/funciones_propias.h"
 
-// Todo esto me lo dio chatGPT, revisar bien
-
 // ---------- Parámetros que podés adaptar ----------
 const uint32_t DEFAULT_BLOCK_SIZE = 4096; // reemplazar por config si existe
 const char* FILES_DIR = "/Files";
