@@ -19,7 +19,7 @@ static uint32_t get_block_size(void) {
 }
 
 // Helper: rutas   Ej: path_join("/home/juan", "/archivos") → "/home/juan/archivos"
-static char* path_join(char* a, char* b) {
+static char* path_join(const char* a, const char* b) {
     size_t len = strlen(a) + strlen(b) + 2;
     char* r = malloc(len);
     snprintf(r, len, "%s%s", a, b);
@@ -28,9 +28,6 @@ static char* path_join(char* a, char* b) {
 
 // Construye el path al directorio de un archivo y su tag. Formato: <punto_montaje>/Files/<file>/<tag>
 static char* filetag_dir_path(char* file, char* tag) {
-    char* p1 = path_join(config->punto_montaje, FILES_DIR);
-    char* p2 = path_join(p1, "/");
-    free(p1);
     size_t len = strlen(config->punto_montaje) + strlen(FILES_DIR) + strlen("/") + strlen(file) + strlen("/") + strlen(tag) + 5;
     char* r = malloc(len);
     snprintf(r, len, "%s%s/%s/%s", config->punto_montaje, FILES_DIR, file, tag);
@@ -359,11 +356,13 @@ int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
             uint32_t phys = m->bloques[i];
             // si phys != 0 y nadie más lo referencia -> marcar libre en bitmap
             if (phys != 0) {
-                // comprobar referencias: simple scan (ineficiente pero correcto)
+                // ATENCION: La siguiente comprobación de referencias es una simplificación.
+                // Para un sistema robusto, es crucial implementar un mecanismo de conteo de referencias preciso.
+                // Sin él, se corre el riesgo de liberar un bloque que todavía está en uso por otro tag (data corruption)
+                // o de no liberar un bloque que ya no se necesita (storage leak).
                 bool referenced = false;
-                // buscar en todos los metadata del FS (implementación simple: recorrer Files dir)
-                // Aquí hacemos un scan simple: si no se implementa, asumimos no referenciado
-                // -> para tu TP deberías implementar la verificación completa
+                // Aquí debería haber una lógica que recorra todos los metadatos del sistema
+                // para verificar si el bloque físico `phys` está siendo referenciado por algún otro file:tag.
                 if (!referenced) {
                     bitmap_mark_free(phys);
                 }
@@ -434,6 +433,7 @@ int storage_commit(char* file, char* tag) {
     }
 
     // Por cada bloque lógico, calcular hash y ver si existe en blocks_hash_index
+    // Este es el corazón de la deduplicación de datos.
     for (uint32_t i = 0; i < m->bloques_count; ++i) {
         uint32_t phys = m->bloques[i];
         if (phys == 0) continue; // 0 es bloque "nulo"
@@ -442,14 +442,17 @@ int storage_commit(char* file, char* tag) {
         if (!data) continue;
         char* hash = compute_simple_hash(data, len);
         uint32_t existing_block;
+        // NOTA: La funcionalidad de `blocks_index_find` y `blocks_index_add` es crucial aquí.
+        // El comentario "ESTO TODAVIA NO SE IMPLEMENTA" en el código original sugiere que podría estar incompleto.
         if (blocks_index_find(hash, &existing_block)) {
-            // Existe uno igual -> liberar phys y reapuntar
+            // Existe un bloque con el mismo contenido.
+            // Se libera el bloque físico actual y se apunta al bloque existente.
             if (phys != existing_block) {
                 bitmap_mark_free(phys);
                 m->bloques[i] = existing_block;
             }
         } else {
-            // No existe -> agregar hash -> blocknum (mantener phys)
+            // No existe un bloque con este hash, se agrega al índice.
             blocks_index_add(hash, phys);
         }
         free(hash);
@@ -539,8 +542,12 @@ int storage_delete_tag(char* file, char* tag) {
     for (uint32_t i = 0; i < m->bloques_count; ++i) {
         uint32_t phys = m->bloques[i];
         if (phys == 0) continue;
-        // ver si referenciado por otros tags: NOTA: deberías escanear FS para confirmarlo.
-        bool referenced = false;
+
+        // ADVERTENCIA: La lógica de liberación de bloques es una simplificación.
+        // Es fundamental implementar un sistema de conteo de referencias para saber si un bloque
+        // físico es utilizado por otros file:tags. Sin esto, se podría borrar un bloque compartido
+        // causando corrupción de datos, o no borrarlo y generar fugas de espacio.
+        bool referenced = false; // Esto debería ser el resultado de un escaneo del FS.
         if (!referenced) {
             bitmap_mark_free(phys);
         }

@@ -26,23 +26,8 @@
 #include "../../utils/include/paquete.h"
 #include "../../utils/include/obtener_valores_config.h"
 #include "../../utils/include/estructuras.h" 
+#include "../../utils/include/serializacion.h"
 
-/* Tengo que fijarme como traer esto */
-//#include "protocolo.h"     // donde esté t_instruccion, t_buffer, recibir_buffer, etc.
-
-// Esto lo saco del main.h, no se si tendria que usarlo con un extend
-typedef enum {
-    CREATE,
-    TRUNCATE,
-    WRITE,
-    READ,
-    TAG,
-    COMMIT,
-    FLUSH,
-    DELETE,
-    END,
-    NO_EXISTE
-} t_instruccion;
 
 extern t_log* logger;
 

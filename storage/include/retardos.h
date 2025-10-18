@@ -3,6 +3,8 @@
 
 // librerias necesarias
 #include <unistd.h> // usleep
+#include <commons/log.h>
+#include "../../utils/include/estructuras.h"
 
 // Cosas externas
 extern config_storage* config;
