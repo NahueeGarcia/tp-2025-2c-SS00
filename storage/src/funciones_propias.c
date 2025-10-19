@@ -1,13 +1,11 @@
 #include "../include/funciones_propias.h"
 
-// Todo esto me lo dio chatGPT, revisar bien
-
 // ---------- Parámetros que podés adaptar ----------
-static const uint32_t DEFAULT_BLOCK_SIZE = 4096; // reemplazar por config si existe
-static const char* FILES_DIR = "/Files";
-static const char* BLOCKS_DIR = "/Blocks";
-static const char* BITMAP_FILE = "/Bitmap/bitmap.bin";
-static const char* BLOCKS_INDEX_FILE = "/blocks_hash_index.config";
+const uint32_t DEFAULT_BLOCK_SIZE = 4096; // reemplazar por config si existe
+const char* FILES_DIR = "/Files";
+const char* BLOCKS_DIR = "/Blocks";
+const char* BITMAP_FILE = "/Bitmap/bitmap.bin";
+const char* BLOCKS_INDEX_FILE = "/blocks_hash_index.config";
 // formato metadata: archivo texto con:
  // SIZE=<bytes>\nSTATE=<WORK_IN_PROGRESS|COMMITED>\nBLOCKS=<b0>,<b1>,...,<bN>\n
 // --------------------------------------------------
@@ -16,290 +14,6 @@ static const char* BLOCKS_INDEX_FILE = "/blocks_hash_index.config";
 static uint32_t get_block_size(void) {
     // Si tenés config->tamanio_bloque, retornalo. Si no:
     return DEFAULT_BLOCK_SIZE;
-}
-
-// Helper: rutas   Ej: path_join("/home/juan", "/archivos") → "/home/juan/archivos"
-static char* path_join(char* a, char* b) {
-    size_t len = strlen(a) + strlen(b) + 2;
-    char* r = malloc(len);
-    snprintf(r, len, "%s%s", a, b);
-    return r;
-}
-
-// Construye el path al directorio de un archivo y su tag. Formato: <punto_montaje>/Files/<file>/<tag>
-static char* filetag_dir_path(char* file, char* tag) {
-    char* p1 = path_join(config->punto_montaje, FILES_DIR);
-    char* p2 = path_join(p1, "/");
-    free(p1);
-    size_t len = strlen(config->punto_montaje) + strlen(FILES_DIR) + strlen("/") + strlen(file) + strlen("/") + strlen(tag) + 5;
-    char* r = malloc(len);
-    snprintf(r, len, "%s%s/%s/%s", config->punto_montaje, FILES_DIR, file, tag);
-    return r;
-}
-
-// Devuelve la ruta completa a la carpeta de bloques de datos. Formato: <punto_montaje>/Blocks
-static char* blocks_dir_path(void) {
-    char* r = malloc(strlen(config->punto_montaje) + strlen(BLOCKS_DIR) + 2);
-    snprintf(r, strlen(config->punto_montaje) + strlen(BLOCKS_DIR) + 2, "%s%s", config->punto_montaje, BLOCKS_DIR);
-    return r;
-}
-
-// Devuelve la ruta al archivo bitmap que administra qué bloques están ocupados o libres. Formato: <punto_montaje>/Bitmap/bitmap.bin
-static char* bitmap_path(void) {
-    return path_join(config->punto_montaje, BITMAP_FILE);
-}
-
-// Devuelve la ruta al archivo que mapea hashes de bloques a números de bloque físico. Formato: <punto_montaje>/blocks_hash_index.config
-static char* blocks_index_path(void) {
-    return path_join(config->punto_montaje, BLOCKS_INDEX_FILE);
-}
-
-// Devuelve la ruta al archivo de metadata de un file:tag. Formato: <punto_montaje>/Files/<file>/<tag>/metadata
-static char* metadata_path(char* file, char* tag) {
-    char* dir = filetag_dir_path(file, tag);
-    size_t len = strlen(dir) + strlen("/metadata") + 2;
-    char* r = malloc(len);
-    snprintf(r, len, "%s/metadata", dir);
-    free(dir);
-    return r;
-}
-
-// Devuelve la ruta al archivo de un bloque físico. Formato: <punto_montaje>/Blocks/block_<num>.bin
-static char* block_file_path(uint32_t block_num) {
-    char* blocks = blocks_dir_path();
-    size_t len = strlen(blocks) + 32;
-    char* r = malloc(len);
-    snprintf(r, len, "%s/block_%u.bin", blocks, block_num);
-    free(blocks);
-    return r;
-}
-
-// ---------- Metadata helpers ----------
-
-// Liberar metadata_t
-static void metadata_free(metadata_t* m) {
-    if (!m) return;
-    free(m->bloques);
-    free(m);
-}
-
-// Cargar metadata desde disco
-static metadata_t* metadata_load(char* file, char* tag) {
-    char* mpath = metadata_path(file, tag);
-    FILE* f = fopen(mpath, "r");
-    free(mpath);
-    if (!f) return NULL;
-
-    metadata_t* m = calloc(1, sizeof(metadata_t));
-    char line[1024];
-    while (fgets(line, sizeof(line), f)) {
-        if (strncmp(line, "SIZE=", 5) == 0) {
-            m->size_bytes = strtoull(line + 5, NULL, 10);
-        } else if (strncmp(line, "STATE=", 6) == 0) {
-            char* st = line + 6;
-            if (strncmp(st, "WORK_IN_PROGRESS", 16) == 0) m->state = STATE_WIP;
-            else m->state = STATE_COMMITED;
-        } else if (strncmp(line, "BLOCKS=", 7) == 0) {
-            char* s = line + 7;
-            // quitar newline
-            char* nl = strchr(s, '\n');
-            if (nl) *nl = '\0';
-            // contar comas
-            uint32_t count = 0;
-            for (char* p = s; *p; ++p) if (*p == ',') ++count;
-            // si empty string => 0 bloques
-            if (s[0] == '\0') {
-                m->bloques = NULL;
-                m->bloques_count = 0;
-            } else {
-                // count commas -> n commas => n+1 blocks
-                uint32_t nblocks = count + 1;
-                m->bloques = malloc(sizeof(uint32_t) * nblocks);
-                m->bloques_count = 0;
-                char* token = strtok(s, ",");
-                while (token) {
-                    m->bloques[m->bloques_count++] = (uint32_t)atoi(token);
-                    token = strtok(NULL, ",");
-                }
-            }
-        }
-    }
-    fclose(f);
-    return m;
-}
-
-// Guardar metadata a disco
-static int metadata_save(char* file, char* tag, metadata_t* m) {
-    char* mpath = metadata_path(file, tag);
-    FILE* f = fopen(mpath, "w");
-    if (!f) {
-        free(mpath);
-        return -1;
-    }
-    fprintf(f, "SIZE=%" PRIu64 "\n", m->size_bytes);
-    fprintf(f, "STATE=%s\n", (m->state == STATE_WIP) ? "WORK_IN_PROGRESS" : "COMMITED");
-    fprintf(f, "BLOCKS=");
-    for (uint32_t i = 0; i < m->bloques_count; ++i) {
-        fprintf(f, "%u", m->bloques[i]);
-        if (i + 1 < m->bloques_count) fprintf(f, ",");
-    }
-    fprintf(f, "\n");
-    fclose(f);
-    free(mpath);
-    return 0;
-}
-
-// ---------- Bitmap helpers (simplificado: bitmap file with 1 byte per block 0/1) ----------
-
-// Retorna el número total de bloques en el sistema (deberías implementarlo según tu FS)
-static uint32_t total_blocks_from_disk(void) {
-    // Ahora está fijo en 10000, pero en un FS real se calcularía leyendo el tamaño del disco dividido por el tamaño de bloque.
-    return 10000; // ajustar a tu FS
-}
-
-// Marca un bloque como usado (1)
-static int bitmap_mark_used(uint32_t block) {
-    char* path = bitmap_path();
-    FILE* f = fopen(path, "r+");
-    if (!f) {
-        // intentar crear
-        f = fopen(path, "w+");
-        if (!f) return -1;
-    }
-    if (fseek(f, block, SEEK_SET) != 0) { fclose(f); return -1; }
-    fputc(1, f);
-    fclose(f);
-    free(path);
-    return 0;
-}
-
-// Marca un bloque como libre (0)
-static int bitmap_mark_free(uint32_t block) {
-    char* path = bitmap_path();
-    FILE* f = fopen(path, "r+");
-    if (!f) { free(path); return -1; }
-    if (fseek(f, block, SEEK_SET) != 0) { fclose(f); free(path); return -1; }
-    fputc(0, f);
-    fclose(f);
-    free(path);
-    return 0;
-}
-
-// Chequea si un bloque está usado (1) o libre (0)
-static int bitmap_is_used(uint32_t block) {
-    char* path = bitmap_path();
-    FILE* f = fopen(path, "r");
-    if (!f) { free(path); return 0; }
-    if (fseek(f, block, SEEK_SET) != 0) { fclose(f); free(path); return 0; }
-    int c = fgetc(f);
-    fclose(f);
-    free(path);
-    return c == 1;
-}
-
-// Encuentra un bloque libre (retorna su número o -1 si no hay)
-static int bitmap_find_free(void) {
-    uint32_t total = total_blocks_from_disk();
-    char* path = bitmap_path();
-    FILE* f = fopen(path, "r");
-    if (!f) {
-        // crear bitmap vacío
-        f = fopen(path, "w+");
-        if (!f) { free(path); return -1; }
-        // lo inicializamos en ceros (todo libre)
-        for (uint32_t i = 0; i < total; ++i) fputc(0, f);
-        fflush(f);
-    }
-    // buscar byte 0
-    for (uint32_t i = 0; i < total; ++i) {
-        if (fseek(f, i, SEEK_SET) != 0) { fclose(f); free(path); return -1; }
-        int c = fgetc(f);
-        if (c != 1) { fclose(f); free(path); return i; }
-    }
-    fclose(f);
-    free(path);
-    return -1;
-}
-
-// ---------- Blocks index helpers (hash->blocknum) ----------    // ESTO TODAVIA NO SE IMPLEMENTA, ES PARA MAS ADELANTE
-
-// Genera un hash numérico a partir de datos. Sirve para identificar contenido de manera única.
-static char* compute_simple_hash(char* data, uint32_t len) {
-    // Implementación simple y determinista: hex de un sumador (no criptográfico).
-    // Reemplazar por SHA1/MD5 si querés.
-    uint64_t h = 1469598103934665603ULL;
-    for (uint32_t i = 0; i < len; ++i) {
-        h ^= (unsigned char)data[i];
-        h *= 1099511628211ULL;
-    }
-    char* out = malloc(32);
-    snprintf(out, 32, "%016" PRIx64, h);
-    return out;
-}
-
-// Busca en el índice de bloques si existe un bloque con el mismo hash. Si existe, retorna 1 y el número de bloque en out_block. Si no, retorna 0.
-static int blocks_index_find(char* hash, uint32_t* out_block) {
-    char* idx = blocks_index_path();
-    FILE* f = fopen(idx, "r");
-    if (!f) { free(idx); return 0; }
-    char line[256];
-    while (fgets(line, sizeof(line), f)) {
-        char h[64];
-        uint32_t blk;
-        if (sscanf(line, "%63s %u", h, &blk) == 2) {
-            if (strcmp(h, hash) == 0) {
-                *out_block = blk;
-                fclose(f);
-                free(idx);
-                return 1;
-            }
-        }
-    }
-    fclose(f);
-    free(idx);
-    return 0;
-}
-
-// Agrega una entrada al índice de bloques: hash -> blocknum
-static int blocks_index_add(char* hash, uint32_t blocknum) {
-    char* idx = blocks_index_path();
-    FILE* f = fopen(idx, "a");
-    if (!f) { free(idx); return -1; }
-    fprintf(f, "%s %u\n", hash, blocknum);
-    fclose(f);
-    free(idx);
-    return 0;
-}
-
-// ---------- Block IO ----------   Estos son los helpers que leen y escriben directamente los bloques físicos.
-
-// Escribe datos a un bloque físico. Asume que el bloque ya está marcado como usado en el bitmap.
-static int write_block_to_disk(uint32_t blocknum, char* data, uint32_t len) {
-    char* path = block_file_path(blocknum);
-    FILE* f = fopen(path, "w");
-    if (!f) { free(path); return -1; }
-    fwrite(data, 1, len, f);
-    fclose(f);
-    free(path);
-    bitmap_mark_used(blocknum);
-    return 0;
-}
-
-// Lee datos de un bloque físico. Retorna un buffer con los datos (debería liberarse) y su longitud en out_len. Retorna NULL si no existe.
-static char* read_block_from_disk(uint32_t blocknum, uint32_t* out_len) {
-    char* path = block_file_path(blocknum);
-    FILE* f = fopen(path, "r");
-    if (!f) { free(path); return NULL; }
-    fseek(f, 0, SEEK_END);
-    long s = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    char* buf = malloc(s + 1);
-    fread(buf, 1, s, f);
-    buf[s] = '\0';
-    if (out_len) *out_len = (uint32_t)s;
-    fclose(f);
-    free(path);
-    return buf;
 }
 
 // ---------- Operaciones principales ----------
@@ -359,11 +73,13 @@ int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
             uint32_t phys = m->bloques[i];
             // si phys != 0 y nadie más lo referencia -> marcar libre en bitmap
             if (phys != 0) {
-                // comprobar referencias: simple scan (ineficiente pero correcto)
+                // ATENCION: La siguiente comprobación de referencias es una simplificación.
+                // Para un sistema robusto, es crucial implementar un mecanismo de conteo de referencias preciso.
+                // Sin él, se corre el riesgo de liberar un bloque que todavía está en uso por otro tag (data corruption)
+                // o de no liberar un bloque que ya no se necesita (storage leak).
                 bool referenced = false;
-                // buscar en todos los metadata del FS (implementación simple: recorrer Files dir)
-                // Aquí hacemos un scan simple: si no se implementa, asumimos no referenciado
-                // -> para tu TP deberías implementar la verificación completa
+                // Aquí debería haber una lógica que recorra todos los metadatos del sistema
+                // para verificar si el bloque físico `phys` está siendo referenciado por algún otro file:tag.
                 if (!referenced) {
                     bitmap_mark_free(phys);
                 }
@@ -434,6 +150,7 @@ int storage_commit(char* file, char* tag) {
     }
 
     // Por cada bloque lógico, calcular hash y ver si existe en blocks_hash_index
+    // Este es el corazón de la deduplicación de datos.
     for (uint32_t i = 0; i < m->bloques_count; ++i) {
         uint32_t phys = m->bloques[i];
         if (phys == 0) continue; // 0 es bloque "nulo"
@@ -442,14 +159,17 @@ int storage_commit(char* file, char* tag) {
         if (!data) continue;
         char* hash = compute_simple_hash(data, len);
         uint32_t existing_block;
+        // NOTA: La funcionalidad de `blocks_index_find` y `blocks_index_add` es crucial aquí.
+        // El comentario "ESTO TODAVIA NO SE IMPLEMENTA" en el código original sugiere que podría estar incompleto.
         if (blocks_index_find(hash, &existing_block)) {
-            // Existe uno igual -> liberar phys y reapuntar
+            // Existe un bloque con el mismo contenido.
+            // Se libera el bloque físico actual y se apunta al bloque existente.
             if (phys != existing_block) {
                 bitmap_mark_free(phys);
                 m->bloques[i] = existing_block;
             }
         } else {
-            // No existe -> agregar hash -> blocknum (mantener phys)
+            // No existe un bloque con este hash, se agrega al índice.
             blocks_index_add(hash, phys);
         }
         free(hash);
@@ -539,8 +259,12 @@ int storage_delete_tag(char* file, char* tag) {
     for (uint32_t i = 0; i < m->bloques_count; ++i) {
         uint32_t phys = m->bloques[i];
         if (phys == 0) continue;
-        // ver si referenciado por otros tags: NOTA: deberías escanear FS para confirmarlo.
-        bool referenced = false;
+
+        // ADVERTENCIA: La lógica de liberación de bloques es una simplificación.
+        // Es fundamental implementar un sistema de conteo de referencias para saber si un bloque
+        // físico es utilizado por otros file:tags. Sin esto, se podría borrar un bloque compartido
+        // causando corrupción de datos, o no borrarlo y generar fugas de espacio.
+        bool referenced = false; // Esto debería ser el resultado de un escaneo del FS.
         if (!referenced) {
             bitmap_mark_free(phys);
         }

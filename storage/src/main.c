@@ -14,15 +14,6 @@ int main(int argc, char* argv[]) {
     // Iniciamos el logger
     logger = iniciar_logger("storage_logs.log", "STORAGE_LOGGER", true, config->log_level);
 
-    // Loggeamos los datos del config    <---- Podriamos sacarlos
-    log_debug(logger, "Valor de LOG_LEVEL: %s", log_level_as_string(config->log_level));
-    log_debug(logger, "PUERTO_ESCUCHA: %s", config->puerto_escucha);
-    log_debug(logger, "FRESH_START: %s", config->fresh_start);
-    log_debug(logger, "PUNTO_MONTAJE: %s", config->punto_montaje);
-    log_debug(logger, "RETARDO_OPERACION: %d", config->retardo_operacion);
-    log_debug(logger, "RETARDO_ACCESO_BLOQUE: %d", config->retardo_acceso_bloque);
-
-
     // Inicializar estructura si corresponde
     if (strcmp(config->fresh_start, "TRUE") == 0) {
         inicializar_estructura(config->punto_montaje, logger);
@@ -30,7 +21,6 @@ int main(int argc, char* argv[]) {
         log_info(logger, "Se mantiene la estructura existente en %s", config->punto_montaje);
     }
     
-
     // Iniciamos el servidor de escucha
     int fd_escucha = iniciar_servidor(config->puerto_escucha);
     if (fd_escucha == -1) {

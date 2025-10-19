@@ -10,7 +10,7 @@ int mkdir_if_not_exists(const char* path, mode_t mode) {
 // Crea todos los directorios en la ruta dada (similar a mkdir -p)
 int ensure_dirs_recursive(const char* path, mode_t mode) {
     // Crea cada nivel de la ruta (similar a mkdir -p)
-    char tmp[512];
+    char tmp[PATH_MAX];
     strncpy(tmp, path, sizeof(tmp));
     tmp[sizeof(tmp)-1] = '\0';
 
@@ -70,7 +70,7 @@ void inicializar_estructura(char* punto_montaje, t_log* logger) {
     }
 
     // superblock.config
-    char superblock_path[512];
+    char superblock_path[PATH_MAX];
     snprintf(superblock_path, sizeof(superblock_path), "%s/superblock.config", punto_montaje);
     FILE* superblock = fopen(superblock_path, "w");
     if (!superblock) { log_error(logger, "fopen superblock: %s", strerror(errno)); return; }
@@ -79,7 +79,7 @@ void inicializar_estructura(char* punto_montaje, t_log* logger) {
     log_info(logger, "Creado %s", superblock_path);
 
     // bitmap.bin (mock: 1 byte)
-    char bitmap_path[512];
+    char bitmap_path[PATH_MAX];
     snprintf(bitmap_path, sizeof(bitmap_path), "%s/bitmap.bin", punto_montaje);
     FILE* bitmap = fopen(bitmap_path, "wb");
     if (!bitmap) { log_error(logger, "fopen bitmap: %s", strerror(errno)); return; }
@@ -89,7 +89,7 @@ void inicializar_estructura(char* punto_montaje, t_log* logger) {
     log_info(logger, "Creado %s", bitmap_path);
 
     // blocks_hash_index.config vacío
-    char bhi_path[512];
+    char bhi_path[PATH_MAX];
     snprintf(bhi_path, sizeof(bhi_path), "%s/blocks_hash_index.config", punto_montaje);
     FILE* bhi = fopen(bhi_path, "w");
     if (!bhi) { log_error(logger, "fopen bhi: %s", strerror(errno)); return; }
@@ -97,14 +97,14 @@ void inicializar_estructura(char* punto_montaje, t_log* logger) {
     log_info(logger, "Creado %s", bhi_path);
 
     // Crear directorios físicos y lógicos (crea padres)
-    char blocks_dir[512], logical_dir[512];
+    char blocks_dir[PATH_MAX], logical_dir[PATH_MAX];
     snprintf(blocks_dir, sizeof(blocks_dir), "%s/physical_blocks", punto_montaje);
     snprintf(logical_dir, sizeof(logical_dir), "%s/files/initial_file/BASE/logical_blocks", punto_montaje);
     if (ensure_dirs_recursive(blocks_dir, 0777) == -1) { log_error(logger, "mkdir blocks_dir failed"); return; }
     if (ensure_dirs_recursive(logical_dir, 0777) == -1) { log_error(logger, "mkdir logical_dir failed"); return; }
 
     // block0000.dat
-    char block0[512];
+    char block0[PATH_MAX];
     snprintf(block0, sizeof(block0), "%s/block0000.dat", blocks_dir);
     FILE* b0 = fopen(block0, "w");
     if (!b0) { log_error(logger, "fopen block0: %s", strerror(errno)); return; }
@@ -113,7 +113,7 @@ void inicializar_estructura(char* punto_montaje, t_log* logger) {
     log_info(logger, "Creado %s", block0);
 
     // metadata.config dentro de BASE
-    char metadata[512];
+    char metadata[PATH_MAX];
     snprintf(metadata, sizeof(metadata), "%s/files/initial_file/BASE/metadata.config", punto_montaje);
     FILE* meta = fopen(metadata, "w");
     if (!meta) { log_error(logger, "fopen metadata: %s", strerror(errno)); return; }
@@ -123,7 +123,7 @@ void inicializar_estructura(char* punto_montaje, t_log* logger) {
 
 
     // hard link lógico a block0000
-    char logical0[512];
+    char logical0[PATH_MAX];
     snprintf(logical0, sizeof(logical0), "%s/000000.dat", logical_dir);
 
     // Borrar si ya existe
@@ -170,7 +170,7 @@ void inicializar_estructura(char* punto_montaje, t_log* logger) {
     log_info(logger, "Bitmap listo (%s) bytes=%zu, bit0=1", bitmap_path, bm_bytes);
     
     //crear bloques fijos con tamaños fijos 
-    char block_path[512];
+    char block_path[PATH_MAX];
     for (int i = 0; i < BLOCKS_QTY; ++i) {
         snprintf(block_path, sizeof(block_path), "%s/block%04d.dat", blocks_dir, i);
         if (create_fixed_size_file(block_path, (size_t)BLOCK_SIZE) < 0) {
