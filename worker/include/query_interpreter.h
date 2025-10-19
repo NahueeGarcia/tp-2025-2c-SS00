@@ -52,7 +52,6 @@ t_query_instruccion* parse_line(char* linea);
 t_query* interpretar_query(char* path, int query_id);
 void cargar_query(t_query* query);
 
-t_query_instruccion* obtener_query_instruccion(char* path, uint64_t pc, int query_id);
 void separar_file_tag(const char* parametro, char** file, char** tag);
 
 void worker_create(char* file, char* tag, int tamanio, int socket);
@@ -69,7 +68,10 @@ void worker_tag(char* file_origen, char* tag_origen, char* file_destino, char* t
 void worker_commit(char* file, char* tag, int socket);
 void worker_flush(char* file, char* tag, int socket);
 void worker_delete(char* file, char* tag, int socket);
-void worker_end(int socket);
+void worker_end(int socket, int query_id);
+
+void destruir_instruccion(void* elemento);
+void eliminar_query(int query_id);
 
 int obtener_direccion_fisica(int direccion_base, char* file, char* tag);
 

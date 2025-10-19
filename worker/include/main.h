@@ -27,4 +27,10 @@ extern t_log* logger;
 config_worker* configuracion_worker(char* archivo_config);
 void destruir_config(config_worker* config);
 
+void ejecutar_ciclo_instruccion();
+
+void enviar_contexto_query(t_solicitud_query* sol_query, int pc_actualizado, int socket_master);
+
+void destruir_solicitud_query( t_solicitud_query* sol_query);
+
 #endif

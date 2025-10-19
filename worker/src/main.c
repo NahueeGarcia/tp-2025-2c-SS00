@@ -13,6 +13,11 @@ int tamanio_pagina;
 
 t_mem_interna* mem_interna;
 
+int socket_master;
+int socket_storage;
+
+int desalojo_query = 0;
+
 int main(int argc, char* argv[]) {
 
     // Argumentos
@@ -31,7 +36,7 @@ int main(int argc, char* argv[]) {
     t_log* logger = iniciar_logger("worker_logs.log", "WORKER_LOGGER", true, config->log_level);
 
     // Conexión al Master
-    int socket_master = crear_conexion(config->ip_master, config->puerto_master);
+    socket_master = crear_conexion(config->ip_master, config->puerto_master);
     if (socket_master == -1) {
         log_error(logger, "No se pudo conectar al Master en %s:%s", config->ip_master, config->puerto_master);
         destruir_config(config);
@@ -41,7 +46,7 @@ int main(int argc, char* argv[]) {
     log_debug(logger, "Conexión exitosa al Master en %s:%s", config->ip_master, config->puerto_master);
 
     // Conexión al Storage
-    int socket_storage = crear_conexion(config->ip_storage, config->puerto_storage);
+    socket_storage = crear_conexion(config->ip_storage, config->puerto_storage);
     if (socket_storage == -1) {
         log_error(logger, "No se pudo conectar al Storage en %s:%s", config->ip_storage, config->puerto_storage);
         close(socket_master);
@@ -58,11 +63,7 @@ int main(int argc, char* argv[]) {
     log_debug(logger, "Tamaño de página recibido del Storage: %d bytes", tamanio_pagina);
 
     // Planteo el ciclo de instrucción
-    while (1) {
-        t_solicitud_query* sol_query = recibir_solicitud_query(socket_master);
-        t_query_instruccion* query_instruccion = obtener_query_instruccion(sol_query->path, sol_query->pc, sol_query->query_id);
-        ejecutar_instruccion(query_instruccion, sol_query->query_id, socket_storage, socket_master);
-    }
+    ejecutar_ciclo_instruccion();
 
     // Cerramos conexiones y liberamos recursos antes de terminar
     close(socket_master);
@@ -99,4 +100,71 @@ config_worker* configuracion_worker(char* archivo_config){
 void destruir_config(config_worker* config){
     config_destroy(config->config);
     free(config);
+}
+
+void ejecutar_ciclo_instruccion(){
+    while(true) {
+        t_solicitud_query* sol_query = recibir_solicitud_query(socket_master);
+        if (sol_query == NULL) {
+            break;
+        }
+
+        bool comparar_id(void* elemento) {
+            t_query* q = (t_query*)elemento;
+            return q->id == sol_query->query_id;
+        }
+        t_query* query_actual = list_find(queries, (void*)comparar_id);
+   
+        if (query_actual == NULL) {
+            query_actual = interpretar_query(sol_query->path, sol_query->query_id);
+            if (query_actual != NULL) {
+                cargar_query(query_actual);
+            }
+        }
+ 
+        if (query_actual == NULL) {
+            log_error(logger, "No se pudo cargar o encontrar la Query %d.", sol_query->query_id);
+            destruir_solicitud_query(sol_query);
+            // A la siguiente solicitud
+            continue; 
+        }
+
+ 
+        for(int pc = sol_query->pc; pc < list_size(query_actual->instrucciones); pc++){
+            if(!desalojo_query){
+                t_query_instruccion* query_instruccion = list_get(query_actual->instrucciones, pc);
+                if( query_instruccion == NULL){
+                    break;
+                }
+
+                // Log Obligatorio
+                log_info(logger, "## Query %i: FETCH - Program Counter: %i - %s", query_actual->id, pc, instruccion_a_string(query_instruccion->instruccion));
+                ejecutar_instruccion(query_instruccion, sol_query->query_id, socket_storage, socket_master);
+            }
+            else{
+                enviar_contexto_query(sol_query, pc, socket_master);
+                desalojo_query = 0; // Reseteamos la variable para la siguiente query CAMBIAR LUEGO DE LO QUE LO IMPLEMENTE MASTER
+                break;
+            }
+        }
+
+        destruir_solicitud_query(sol_query);
+    }
+
+}
+
+void enviar_contexto_query(t_solicitud_query* sol_query, int pc_actualizado, int socket_master){
+    t_buffer* buffer = crear_buffer();
+    buffer_add_uint32(buffer, sol_query->query_id);
+    buffer_add_string(buffer, sol_query->path);
+    buffer_add_uint32(buffer, (uint32_t)pc_actualizado);
+
+    destruir_buffer(buffer);
+}
+
+void destruir_solicitud_query( t_solicitud_query* sol_query){
+    if( sol_query!=NULL) {
+        free(sol_query->path);
+        free(sol_query);
+    }
 }

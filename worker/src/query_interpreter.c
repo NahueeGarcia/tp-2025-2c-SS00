@@ -109,30 +109,6 @@ void cargar_query(t_query* query){
     list_add(queries, query);
 }
 
-t_query_instruccion* obtener_query_instruccion(char* path, uint64_t pc, int query_id){
-    bool comparar_path(void* elemento) {
-        t_query* q = (t_query*) elemento;
-        return strcmp(q->path, path) == 0;
-    }
-
-    t_query* query = list_find(queries, comparar_path);
-    if( !query ){
-        query = interpretar_query(path, query_id);
-        cargar_query(query);
-    }
-
-    if(pc >= list_size(query->instrucciones)){
-        return NULL;
-    }
-
-    t_query_instruccion* instruccion_pedida = list_get(query->instrucciones, (int) pc);
-
-    // Log Obligatorio
-    log_info(logger, "## Query %i: FETCH - Program Counter: %li - %s", query->id, pc, instruccion_a_string(instruccion_pedida->instruccion));
-
-    return instruccion_pedida;
-}
-
 // Separa un string "FILE:TAG" en file y tag
 void separar_file_tag(const char* parametro, char** file, char** tag) {
     char* copia = strdup(parametro);  // hacemos copia porque strtok modifica
@@ -275,16 +251,20 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
 
         for(int i = 0; i < list_size(paginas_storage); i++){
             // Deberia deserealizar los paquetes
-            t_pagina* pag = deserealizar_pagina(list_get(paginas_storage, i));
+            t_pagina* pag_deserealizada = deserealizar_pagina(list_get(paginas_storage, i));
 
             // Log Obligatorio
-            log_info(logger, "Query %ld: - Memoria Miss - File: %s - Tag: %s - Pagina: %i", query_id, file, tag, pag->numero_pagina);
+            log_info(logger, "Query %ld: - Memoria Miss - File: %s - Tag: %s - Pagina: %i", query_id, file, tag, pag_deserealizada->numero_pagina);
 
-            char* cadena_modificada = generar_cadena_modificada(pag, atoi(direccion_base), contenido, tamanio_pagina);
+            char* cadena_modificada = generar_cadena_modificada(pag_deserealizada, atoi(direccion_base), contenido, tamanio_pagina);
             bool frame_liberado = false;
             t_data_reeemplazo_algoritmo* data = NULL;
             int frame = buscar_frame_libre(mem_interna, &frame_liberado, &data, socket);
-            pag = crear_pagina(mem_interna, frame, cadena_modificada);
+            t_pagina* pag = crear_pagina(mem_interna, frame, cadena_modificada, pag_deserealizada->numero_pagina);
+
+            free(pag_deserealizada->contenido);
+            temporal_destroy(pag_deserealizada->timestamp);
+            free(pag_deserealizada);
 
             if(frame_liberado){
                 // Log Obligatorio
@@ -378,15 +358,19 @@ char* worker_read(char* file, char* tag, char* direccion_base, int tamanio, long
 
         for(int i = 0; i < list_size(paginas_storage); i++){
             // Deberia deserealizar los paquetes
-            t_pagina* pag = deserealizar_pagina(list_get(paginas_storage, i));
+            t_pagina* pag_deserealizada = deserealizar_pagina(list_get(paginas_storage, i));
 
             // Log Obligatorio
-            log_info(logger, "Query %ld: - Memoria Miss - File: %s - Tag: %s - Pagina: %i", query_id, file, tag, pag->numero_pagina);
+            log_info(logger, "Query %ld: - Memoria Miss - File: %s - Tag: %s - Pagina: %i", query_id, file, tag, pag_deserealizada->numero_pagina);
 
             bool frame_liberado = false;
             t_data_reeemplazo_algoritmo* data = NULL;
             int frame = buscar_frame_libre(mem_interna, &frame_liberado, &data, socket);
-            pag = crear_pagina(mem_interna, frame, pag->contenido);
+            t_pagina* pag = crear_pagina(mem_interna, frame, pag->contenido, pag_deserealizada->numero_pagina);
+
+            free(pag_deserealizada->contenido);
+            temporal_destroy(pag_deserealizada->timestamp);
+            free(pag_deserealizada);
 
             if(frame_liberado){
                 // Log Obligatorio
@@ -470,11 +454,42 @@ void worker_delete(char* file, char* tag, int socket){
     destruir_buffer(buffer);
 }
 
-void worker_end(int socket){
+void worker_end(int socket, int query_id){
     enviar_op_code(socket, OP_NOTIFICAR_FIN_QUERY);
-
-    // Ver que más enviar
+    eliminar_query(query_id);
 }
+
+void destruir_instruccion(void* elemento) {
+    t_query_instruccion* instruccion = (t_query_instruccion*)elemento;
+     
+    // Liberar cada parámetro de la instrucción
+    list_destroy_and_destroy_elements(instruccion->parametros, free);
+    
+    // Liberar la estructura de la instrucción
+    free(instruccion);
+}
+
+
+void eliminar_query(int query_id) {
+    bool es_la_query_buscada(void* elemento) {
+        t_query* q = (t_query*)elemento;
+        return q->id == query_id;
+    }
+    
+    t_query* query_a_eliminar = list_remove_by_condition(queries, es_la_query_buscada);
+    
+    if (query_a_eliminar != NULL) {
+        // Liberar el path de la query
+        free(query_a_eliminar->path);
+    
+        // Liberar la lista de instrucciones y cada instrucción dentro de ella
+        list_destroy_and_destroy_elements(query_a_eliminar->instrucciones, destruir_instruccion);
+    
+        // Liberar la estructura de la query
+        free(query_a_eliminar);   
+    }
+ }
+
 
 int obtener_direccion_fisica(int direccion_base, char* file, char* tag){
     int pagina_inicial = direccion_base / tamanio_pagina;
@@ -493,6 +508,10 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
 
     switch( query_instruccion->instruccion ){
     case CREATE:{
+        if ( list_size(query_instruccion->parametros) < 1){
+            log_error(logger, "Query %i: La instrucción CREATE requiere 1 parámetro.", query_id);
+            break;
+        }
         char* parametro = list_get(query_instruccion->parametros, 0);
         char* file = NULL;
         char* tag = NULL;
@@ -508,6 +527,10 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
     }    
 
     case TRUNCATE:{
+        if ( list_size(query_instruccion->parametros) < 2){
+            log_error(logger, "Query %i: La instrucción TRUNCATE requiere 2 parámetros.", query_id);
+            break;
+        }
         char* parametro = list_get(query_instruccion->parametros, 0);
         char* file = NULL;
         char* tag = NULL;
@@ -516,9 +539,8 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
         int tamanio = atoi(tamanio_str);
 
         // Verifico que sea múltiplo
-        if( tamanio%config->tam_memoria != 0 ){
-            // Ver que hacer en este caso
-            printf("Tamanio no correspondiente \n");
+        if( tamanio % tamanio_pagina != 0 ){
+            log_error(logger, "Query %i: El tamaño %d para TRUNCATE no es múltiplo del tamaño de página (%d).", query_id, tamanio, tamanio_pagina);
             break;
         }
 
@@ -531,6 +553,10 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
     }
 
     case WRITE:{
+        if ( list_size(query_instruccion->parametros) < 3){
+            log_error(logger, "Query %i: La instrucción WRITE requiere 3 parámetros.", query_id);
+            break;
+        }
         char* parametro = list_get(query_instruccion->parametros, 0);
         char* file = NULL;
         char* tag = NULL;
@@ -552,6 +578,10 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
     }
 
     case READ:{
+        if ( list_size(query_instruccion->parametros) < 3){
+            log_error(logger, "Query %i: La instrucción READ requiere 3 parámetros.", query_id);
+            break;
+        }
         char* parametro = list_get(query_instruccion->parametros, 0);
         char* file = NULL;
         char* tag = NULL;
@@ -582,6 +612,10 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
     }
 
     case TAG:{
+        if ( list_size(query_instruccion->parametros) < 2){
+            log_error(logger, "Query %i: La instrucción WRITE requiere 2 parámetros.", query_id);
+            break;
+        }
         char* origen = list_get(query_instruccion->parametros, 0);
         char* file_origen = NULL;
         char* tag_origen = NULL;
@@ -604,6 +638,10 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
     }
 
     case COMMIT:{
+        if ( list_size(query_instruccion->parametros) < 1){
+            log_error(logger, "Query %i: La instrucción COMMIT requiere 1 parámetro.", query_id);
+            break;
+        }
         char* parametro = list_get(query_instruccion->parametros, 0);
         char* file = NULL;
         char* tag = NULL;
@@ -618,6 +656,10 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
     }
 
     case FLUSH:{
+        if ( list_size(query_instruccion->parametros) < 1){
+            log_error(logger, "Query %i: La instrucción FLUSH requiere 1 parámetro.", query_id);
+            break;
+        }
         char* parametro = list_get(query_instruccion->parametros, 0);
         char* file = NULL;
         char* tag = NULL;
@@ -640,6 +682,10 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
     }
 
     case DELETE:{
+        if ( list_size(query_instruccion->parametros) < 1){
+            log_error(logger, "Query %i: La instrucción DELETE requiere 1 parámetro.", query_id);
+            break;
+        }
         char* parametro = list_get(query_instruccion->parametros, 0);
         char* file = NULL;
         char* tag = NULL;
@@ -654,7 +700,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
     }
 
     case END:{
-        worker_end(socket_master);
+        worker_end(socket_master, query_id);
         break;
     }
     
@@ -671,5 +717,28 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
 
 t_pagina* deserealizar_pagina(t_buffer* paquete_pagina){
     // Verificar como me lo devuelve el Storage
-    return NULL;
+    if (paquete_pagina == NULL) {
+        return NULL;
+    }
+     
+    // Asumimos que el buffer contiene: [numero_pagina (uint32)] [contenido (string)]
+    uint32_t numero_pagina = buffer_read_uint32(paquete_pagina);
+    char* contenido = buffer_read_string(paquete_pagina);
+    
+    t_pagina* pag = malloc(sizeof(t_pagina));
+    if (pag == NULL) {
+        free(contenido);
+        return NULL;
+    }
+    
+    pag->numero_pagina = numero_pagina;
+    pag->contenido = contenido;
+    
+    pag->frame = -1; // Aún no asignado a un frame
+    pag->bit_uso = 1; 
+    pag->bit_modificado = 0;
+    pag->timestamp = temporal_create();
+    
+    return pag;
+
 }

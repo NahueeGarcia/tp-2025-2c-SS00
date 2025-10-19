@@ -26,10 +26,11 @@ t_mem_interna* iniciar_memoria_interna(){
     return mem_interna;
 }
 
-t_pagina* crear_pagina(t_mem_interna* memoria_interna, int frame, void* contenido){
+t_pagina* crear_pagina(t_mem_interna* memoria_interna, int frame, void* contenido, int numero_pagina){
     t_pagina* pag = malloc(sizeof(t_pagina));
     if (!pag) return NULL;
 
+    pag->numero_pagina = numero_pagina;
     pag->contenido = memoria_interna->memoria_real + frame * tamanio_pagina;
     pag->frame  = frame;
     pag->bit_uso = 1;

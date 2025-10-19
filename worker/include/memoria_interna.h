@@ -59,7 +59,7 @@ t_algoritmo_reemplazo string_a_algoritmo(char* algoritmo);
 // Inicializa la memoria interna y devuelve un puntero a la estructura
 t_mem_interna* iniciar_memoria_interna();
 
-t_pagina* crear_pagina(t_mem_interna* memoria_interna, int frame, void* contenido);
+t_pagina* crear_pagina(t_mem_interna* memoria_interna, int frame, void* contenido, int numero_pagina);
 
 int buscar_frame_libre(t_mem_interna* memoria_interna, bool* frame_liberado, t_data_reeemplazo_algoritmo** data, int socket);
 
