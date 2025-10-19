@@ -33,16 +33,27 @@
 #define HANDSHAKE_WORKER 1
 #define HANDSHAKE_QUERY_CONTROL 2
 
+#define OP_EJECUTAR_QUERY  10   // ya lo usan QC y Master
+#define OP_FIN_QUERY_OK    20   // Worker -> Master (fin normal)
+#define OP_DESALOJAR       50   // Master -> Worker
+#define OP_DESALOJO_OK     51   // Worker -> Master (responde con PC)
+
+
 #define QC_PATH_MAX 256
-typedef struct __attribute__((packed)) {
+#define DESCRIPCION_MAX QC_PATH_MAX
+typedef struct {
     uint32_t prioridad;           // host order (x86)
     char     path[QC_PATH_MAX];   // null-terminated
 } qc_msg_t;
 
-#define OP_EJECUTAR_QUERY  10   // ya lo usan QC y Master
-#define OP_DESALOJAR       50   // Master -> Worker
-#define OP_FIN_QUERY_OK    20   // Worker -> Master (fin normal)
-#define OP_DESALOJO_OK     51   // Worker -> Master (responde con PC)
+
+typedef struct Consulta{
+    int id;
+    char descripcion[64];
+    int prioridad;
+    estado_query estado;
+    int program_counter;
+} Consulta;
 
 
 typedef struct{
@@ -52,18 +63,11 @@ typedef struct{
 } Trabajador;
 
 typedef enum {
-    READY,
-    EXEC,
-    EXIT
+    READY =0,
+    EXEC=1,
+    EXIT=2
 } estado_query;
 
-typedef struct Consulta{
-    int id;
-    char descripcion[64];
-    int prioridad;
-    estado_query estado;
-    int program_counter;
-} Consulta;
 
 typedef struct {
     t_config* config;
