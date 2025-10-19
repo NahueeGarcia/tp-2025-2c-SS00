@@ -46,27 +46,28 @@ typedef struct {
     char     path[QC_PATH_MAX];   // null-terminated
 } qc_msg_t;
 
+typedef enum {
+    READY =0,
+    EXEC=1,
+    EXIT=2
+} estado_query;
 
 typedef struct Consulta{
     int id;
-    char descripcion[64];
+    char descripcion[DESCRIPCION_MAX];
     int prioridad;
     estado_query estado;
     int program_counter;
+    int socket_qc;
 } Consulta;
 
 
 typedef struct{
     int socket;
     bool libre;
+    int worker_id;
     Consulta* ejecutando;
 } Trabajador;
-
-typedef enum {
-    READY =0,
-    EXEC=1,
-    EXIT=2
-} estado_query;
 
 
 typedef struct {
@@ -87,11 +88,14 @@ extern t_log* logger;
 
 config_master* configuracion_master(char* path_config);
 void destruir_config(config_master* config);
+//conexiones y planificacion
 void* atender_cliente(void* argumento);
 void* planificador_fifo(void* _);
 void* planificador_prioridades(void* _);
 void* hilo_aging(void* _);
+//cola ready(prioridades)
 void encolar_por_prioridad(Consulta* consulta);
+//worker 
 void remover_worker_por_socket(int socket);
 void  asignar_a_worker(Trabajador* w, Consulta* c); // envía OP_EJECUTAR_QUERY + payload
 void* worker_listener(void* arg);   // hilo por-worker: recibe FIN_OK, etc.
