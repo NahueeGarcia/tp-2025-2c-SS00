@@ -45,23 +45,27 @@ static int recv_all(int fd, void* buf, size_t len) {
     return 0;
 }
 
+// Menor número = mayor prioridad → va antes
+static bool cmp_por_prioridad(void* A, void* B) {
+    Consulta* a = (Consulta*)A;
+    Consulta* b = (Consulta*)B;
+    return a->prioridad < b->prioridad;
+}
+
+// Requiere mutex_cola tomado si se llama con *_locked
+static void reordenar_ready_por_prioridad_locked(void) {
+    t_list* ready = (t_list*) cola_consultas->elements; // lista interna de la queue
+    list_sort(ready, cmp_por_prioridad);
+}
+
+
 //encolar por prioridad 
 void encolar_por_prioridad(Consulta* consulta) {
-    t_list* lista_ready = (t_list*) cola_consultas->elements;
-    bool insertado = false;
-
-    for (int i = 0; i < list_size(lista_ready); i++) {
-        Consulta* actual = list_get(lista_ready, i);
-        if (consulta->prioridad < actual->prioridad) { // menor número = mayor prioridad
-            list_add_in_index(lista_ready, i, consulta);
-            insertado = true;
-            break;
-        }
-    }
-
-    if (!insertado) {
-        list_add(lista_ready, consulta);
-    }
+    pthread_mutex_lock(&mutex_cola);
+    t_list* ready = (t_list*) cola_consultas->elements;
+    list_add(ready, consulta);
+    list_sort(ready, cmp_por_prioridad);
+    pthread_mutex_unlock(&mutex_cola);
 }
 
 //atender clientes (workers y query controls)
@@ -264,18 +268,22 @@ void* hilo_aging(void* _) {
         usleep(config->tiempo_aging * 1000); 
         pthread_mutex_lock(&mutex_cola);
 
-        t_list* lista_ready = (t_list*) cola_consultas->elements;
-        for (int i = 0; i < list_size(lista_ready); i++) {
-            Consulta* c = list_get(lista_ready, i);
+        t_list* ready = (t_list*) cola_consultas->elements;
+        bool hubo_cambios = false;
+        for (int i = 0; i < list_size(ready); i++) {
+            Consulta* c = list_get(ready, i);
             int anterior = c->prioridad;
             if (c->prioridad > 0) c->prioridad--; // reduce número = sube prioridad
 
             if (anterior != c->prioridad) {
+                hubo_cambios = true;
                 log_info(logger, "## %d Cambio de prioridad: %d -> %d",
                          c->id, anterior, c->prioridad);
             }
         }
-
+        if (hubo_cambios) {
+            reordenar_ready_por_prioridad_locked();
+        }
         pthread_mutex_unlock(&mutex_cola);
     }
     return NULL;
