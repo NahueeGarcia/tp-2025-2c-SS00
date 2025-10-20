@@ -228,15 +228,14 @@ void* planificador_prioridades(void* _) {
             usleep(200000); 
             continue;
         }
-
+        //tomo la proxima consulta de la cola ready
         pthread_mutex_lock(&mutex_cola);
         Consulta* consulta = queue_pop(cola_consultas);
         pthread_mutex_unlock(&mutex_cola);
-
+        //busco worker libre 
         pthread_mutex_lock(&mutex_trabajadores);
         Trabajador* w = NULL;
 
-        // Buscar Worker libre
         for (int i = 0; i < list_size(lista_trabajadores); i++) {
             Trabajador* cand = list_get(lista_trabajadores, i);
             if (cand->libre) {
@@ -244,23 +243,47 @@ void* planificador_prioridades(void* _) {
                 break;
             }
         }
-
+        //si hay worker libre le asigno la query
         if (w){
             pthread_mutex_unlock(&mutex_trabajadores);
             asignar_a_worker(w, consulta);
-        } else {
-            // No hay Worker libre → reencolamos
+        } 
+        else{
+            // no hay worker libre -> busco posible desalojo 
+            Trabajador* victima = NULL;
+            int peor_prio = -1;
+            //busco worker con la query de menor prioridad 
+            for (int i = 0; i < list_size(lista_trabajadores); i++) {
+                Trabajador* cand = list_get(lista_trabajadores, i);
+                if (cand->ejecutando) {
+                    int prio = cand->ejecutando->prioridad;
+                    if (prio > peor_prio) {
+                        peor_prio = prio;
+                        victima = cand;
+                    }
+                }
+            }
+
+            // Si la nueva consulta es más prioritaria que la que ejecuta la "víctima"
+            if (victima && consulta->prioridad < peor_prio) {
+                enviar_desalojo(victima, consulta);
+                // Reencolar la nueva consulta mientras esperamos que el Worker libere
+                encolar_por_prioridad(consulta);
+                pthread_mutex_unlock(&mutex_trabajadores);
+                usleep(200000); // espera breve
+                continue;
+            }
+            // Si no hay desalojo posible → reencolar normalmente
             pthread_mutex_unlock(&mutex_trabajadores);
             pthread_mutex_lock(&mutex_cola);
             encolar_por_prioridad(consulta);
             pthread_mutex_unlock(&mutex_cola);
             usleep(200000);
         }
-        
     }
-
     return NULL;
 }
+
 
 //hilo de aging 
 void* hilo_aging(void* _) {
