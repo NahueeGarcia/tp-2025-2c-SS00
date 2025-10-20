@@ -98,12 +98,12 @@ void encolar_por_prioridad(Consulta* consulta) {
 }
 
 //remueve de ready y desaloja si esta en EXEC 
-void canelar_queries_por_qc_socket(int socket_qc) {
+void cancelar_queries_por_qc_socket(int socket_qc) {
     //buscar en ready
     pthread_mutex_lock(&mutex_cola);
     // Primero, eliminar de la cola READY
     t_list* ready = (t_list*) cola_consultas->elements;
-    for (int i = list_size(ready); i >= 0; i++) {
+    for (int i = list_size(ready)-1; i >= 0; i--) {
         Consulta* c = list_get(ready, i);
         if (c->socket_qc == socket_qc) {
             //sacar de ready -> exit cancelada 
@@ -403,7 +403,7 @@ void remover_worker_por_socket(int socket) {
     //con  list_remove lo sacamos de la lista 
     if (idx >= 0) {
         Trabajador* t = list_remove(lista_trabajadores, idx);
-        log_info(logger, "## Se desconecta el Worker %d - Cantidad total de Workers: %d", t->worker_id, list_size(lista_trabajadores) - 1);
+        log_info(logger, "## Se desconecta el Worker %d - Cantidad total de Workers: %d", t->worker_id, list_size(lista_trabajadores));
         free(t); // liberar la memoria del worker
     }
 
@@ -432,7 +432,7 @@ void asignar_a_worker(Trabajador* w, Consulta* c){
     send(w->socket, c->descripcion, path_len, MSG_NOSIGNAL);
 
 
-    log_info(logger, "## Se envía la Query %d ('%s', proridad %d) al Worker %d",
+    log_info(logger, "## Se envía la Query %d ('%s', prioridad %d) al Worker %d",
              c->id, c->descripcion,c->prioridad, w->socket);
 }
 
