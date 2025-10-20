@@ -154,10 +154,13 @@ void ejecutar_ciclo_instruccion(){
 }
 
 void enviar_contexto_query(t_solicitud_query* sol_query, int pc_actualizado, int socket_master){
+    enviar_op_code(socket_master, OP_ENVIAR_CONTEXTO_QUERY);
     t_buffer* buffer = crear_buffer();
     buffer_add_uint32(buffer, sol_query->query_id);
     buffer_add_string(buffer, sol_query->path);
     buffer_add_uint32(buffer, (uint32_t)pc_actualizado);
+
+    enviar_buffer(socket_master, buffer);
 
     destruir_buffer(buffer);
 }

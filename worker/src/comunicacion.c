@@ -71,7 +71,7 @@ t_solicitud_query* recibir_solicitud_query(int socket_master){
         perror("malloc");
         exit(EXIT_FAILURE);
     }
-
+    enviar_op_code(socket_master, OP_WORKER_LIBRE);
     t_buffer* buffer = recibir_buffer(socket_master);
     char* path = buffer_read_string(buffer);
     int pc = (int) buffer_read_uint32(buffer);
