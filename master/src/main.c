@@ -411,17 +411,29 @@ void remover_worker_por_socket(int socket) {
 }
 
 void asignar_a_worker(Trabajador* w, Consulta* c){
-    int op = OP_EJECUTAR_QUERY;
-    send(w->socket, &op, sizeof(int), MSG_NOSIGNAL);
-    send(w->socket, &c->id, sizeof(int), MSG_NOSIGNAL);
-    send(w->socket, c->descripcion, strlen(c->descripcion) + 1, MSG_NOSIGNAL);
+    if(!w || !c) return;
 
+    //actualizo estado interno
     w->ejecutando = c;
     w->libre = false;
     c->estado = EXEC;
 
-    log_info(logger, "## Se envía la Query %d ('%s') al Worker %d",
-             c->id, c->descripcion, w->worker_id);
+    //armo buffer
+    uint32_t id = c->id;
+    uint32_t prio = c->prioridad;
+    uint32_t path_len = strlen(c->descripcion) + 1; 
+
+    // Enviamos el código de operación primero
+    t_op_code op = OP_EJECUTAR_QUERY;
+    send(w->socket, &op, sizeof(t_op_code), MSG_NOSIGNAL);
+
+    send(w->socket, &id, sizeof(uint32_t), MSG_NOSIGNAL);
+    send(w->socket, &prio, sizeof(uint32_t), MSG_NOSIGNAL);
+    send(w->socket, c->descripcion, path_len, MSG_NOSIGNAL);
+
+
+    log_info(logger, "## Se envía la Query %d ('%s', proridad %d) al Worker %d",
+             c->id, c->descripcion,c->prioridad, w->socket);
 }
 
 void qc_notificar_fin_ok(Consulta* c) {
