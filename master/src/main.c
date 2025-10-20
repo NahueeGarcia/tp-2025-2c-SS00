@@ -544,6 +544,32 @@ void enviar_desalojo(Trabajador* w, Consulta* nueva_consulta) {
              w->worker_id);
 }
 
+// Manejo de señal para apagado limpio
+void master_shutdown(int signum) {
+    log_info(logger, "Recibida señal de apagado. Liberando recursos...");
+
+    // Cerrar conexiones y liberar estructuras
+    pthread_mutex_lock(&mutex_trabajadores);
+    list_destroy_and_destroy_elements(lista_trabajadores, free);
+    pthread_mutex_unlock(&mutex_trabajadores);
+
+    pthread_mutex_lock(&mutex_cola);
+    queue_destroy_and_destroy_elements(cola_consultas, free);
+    pthread_mutex_unlock(&mutex_cola);
+
+    list_destroy_and_destroy_elements(canceladas_ids, free);
+
+    pthread_mutex_destroy(&mutex_trabajadores);
+    pthread_mutex_destroy(&mutex_cola);
+    pthread_mutex_destroy(&mutex_id_consulta);
+    pthread_mutex_destroy(&mutex_canceladas);
+
+    destruir_config(config);
+    log_info(logger, "Master finalizado correctamente.");
+    log_destroy(logger);
+
+    exit(0);
+}
 
 int main(int argc, char* argv[]) {
     

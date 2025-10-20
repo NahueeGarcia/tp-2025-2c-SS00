@@ -17,6 +17,7 @@
 #include <commons/collections/queue.h>
 #include <pthread.h>
 #include <unistd.h>
+#include <signal.h>
 
 // #include "archivoEjemplo.h"
 
