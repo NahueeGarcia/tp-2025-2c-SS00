@@ -4,9 +4,11 @@ config_master* config;
 t_log* logger;
 t_list* lista_trabajadores;
 t_queue* cola_consultas;
+t_list* canceladas_ids;
 pthread_mutex_t mutex_trabajadores;
 pthread_mutex_t mutex_cola;
 pthread_mutex_t mutex_id_consulta;
+pthread_mutex_t mutex_canceladas;
 
 int proximo_id_consulta = 0;
 
@@ -45,6 +47,33 @@ static int recv_all(int fd, void* buf, size_t len) {
     return 0;
 }
 
+static void marcar_cancelada(int id) {
+    pthread_mutex_lock(&mutex_canceladas);
+    int* p = malloc(sizeof(int)); *p = id;
+    list_add(canceladas_ids, p);
+    pthread_mutex_unlock(&mutex_canceladas);
+}
+
+static bool es_cancelada(int id) {
+    bool found = false;
+    pthread_mutex_lock(&mutex_canceladas);
+    for (int i = 0; i < list_size(canceladas_ids); i++) {
+        int* p = list_get(canceladas_ids, i);
+        if (*p == id) { found = true; break; }
+    }
+    pthread_mutex_unlock(&mutex_canceladas);
+    return found;
+}
+
+static void quitar_cancelada(int id) {
+    pthread_mutex_lock(&mutex_canceladas);
+    for (int i = 0; i < list_size(canceladas_ids); i++) {
+        int* p = list_get(canceladas_ids, i);
+        if (*p == id) { free(list_remove(canceladas_ids, i)); break; }
+    }
+    pthread_mutex_unlock(&mutex_canceladas);
+}
+
 // Menor número = mayor prioridad → va antes
 static bool cmp_por_prioridad(void* A, void* B) {
     Consulta* a = (Consulta*)A;
@@ -66,6 +95,49 @@ void encolar_por_prioridad(Consulta* consulta) {
     list_add(ready, consulta);
     list_sort(ready, cmp_por_prioridad);
     pthread_mutex_unlock(&mutex_cola);
+}
+
+//remueve de ready y desaloja si esta en EXEC 
+void canelar_queries_por_qc_socket(int socket_qc) {
+    //buscar en ready
+    pthread_mutex_lock(&mutex_cola);
+    // Primero, eliminar de la cola READY
+    t_list* ready = (t_list*) cola_consultas->elements;
+    for (int i = list_size(ready); i >= 0; i++) {
+        Consulta* c = list_get(ready, i);
+        if (c->socket_qc == socket_qc) {
+            //sacar de ready -> exit cancelada 
+            list_remove(ready, i);
+            pthread_mutex_unlock(&mutex_cola);
+            log_info(logger, "## Se cancela la Query %d por desconexión del Query Control.", c->id);
+            c->estado = EXIT;
+            qc_notificar_fin_error(c);
+            free(c);
+            return;
+        }
+    }
+    pthread_mutex_unlock(&mutex_cola);
+
+    // buscar en exec (algun worker)
+    pthread_mutex_lock(&mutex_trabajadores);
+    Trabajador* victima = NULL;
+    for (int i = 0; i < list_size(lista_trabajadores); i++) {
+        Trabajador* w = list_get(lista_trabajadores, i);
+        if (w->ejecutando && w->ejecutando->socket_qc == socket_qc) {
+            victima = w;
+            break;
+        }
+    }
+
+    if(victima){
+        //pedir desalojo y marcal cancelada para no encolar cuando llegue op_desalojo_ok
+        marcar_cancelada(victima->ejecutando->id);
+        int op = OP_DESALOJAR;
+        enviar_mensaje(op, victima->socket); // tu wrapper commons (o send())
+        log_info(logger, "## Se solicita desalojo de la Query %d por desconexión del Query Control.",
+                 victima->ejecutando->id);
+    }
+    pthread_mutex_unlock(&mutex_trabajadores);
 }
 
 //atender clientes (workers y query controls)
@@ -164,6 +236,9 @@ void* atender_cliente(void* argumento){
         char sink;
         while (recv(socket_cliente, &sink, 1, 0) > 0) { /* no-op */ }
         log_info(logger, "## Se desconecta un Query Control (socket %d)", socket_cliente);
+
+        cancelar_queries_por_qc_socket(socket_cliente);
+
         close(socket_cliente);
         return NULL;
     }
@@ -349,13 +424,29 @@ void asignar_a_worker(Trabajador* w, Consulta* c){
              c->id, c->descripcion, w->worker_id);
 }
 
+void qc_notificar_fin_ok(Consulta* c) {
+    if (c->socket_qc <= 0) return;
+    int op = OP_QC_FIN_OK;
+    send(c->socket_qc, &op, sizeof(int), MSG_NOSIGNAL);
+    uint32_t id = (uint32_t)c->id;
+    send(c->socket_qc, &id, sizeof(uint32_t), MSG_NOSIGNAL);
+}
+
+void qc_notificar_fin_error(Consulta* c) {
+    if (c->socket_qc <= 0) return;
+    int op = OP_QC_FIN_ERROR;
+    send(c->socket_qc, &op, sizeof(int), MSG_NOSIGNAL);
+    uint32_t id = (uint32_t)c->id;
+    send(c->socket_qc, &id, sizeof(uint32_t), MSG_NOSIGNAL);
+}
+
 //hilo listener de worker 
 void* worker_listener(void* arg){
     Trabajador* w = (Trabajador*)arg;
     int op_code;
 
     while (recv(w->socket, &op_code, sizeof(int), MSG_WAITALL) == sizeof(int)) {
-        //worker avisa que terminó una query
+        //si termina ok
         if (op_code == OP_FIN_QUERY_OK) {
             uint32_t id;
             recv(w->socket, &id, sizeof(uint32_t), MSG_WAITALL);
@@ -376,23 +467,29 @@ void* worker_listener(void* arg){
                 log_warning(logger, "Worker %d envió FIN_OK para Query %d que no coincide con la actual.", w->worker_id, id);
             }
         }
-        //worker responde a desalojo
+        //worker responde a desalojo y devuelve contexto
         else if (op_code == OP_DESALOJO_OK) {
-            uint32_t id, pc;
-            recv(w->socket, &id, sizeof(uint32_t), MSG_WAITALL);
-            recv(w->socket, &pc, sizeof(uint32_t), MSG_WAITALL);
-
+            uint32_t id_u32, pc_u32;
+            recv(w->socket, &id_u32, sizeof(uint32_t), MSG_WAITALL);
+            recv(w->socket, &pc_u32, sizeof(uint32_t), MSG_WAITALL);
+            int id = (int)id_u32;
+            int pc = (int)pc_u32;
             if (w->ejecutando && w->ejecutando->id == (int)id) {
                 w->ejecutando->program_counter = pc;
-                w->ejecutando->estado = READY;
 
-                log_info(logger,
-                         "## Worker %d devolvió contexto de la Query %d (PC=%d)",
-                         w->worker_id, id, pc);
-
-                // Reencolar la query desalojada
-                encolar_por_prioridad(w->ejecutando);
-
+                if (es_cancelada(id)) {
+                    // Cancelada por desconexión del QC: NO reencolar
+                    log_info(logger, "## Worker %d devolvió contexto de la Query %d (PC=%d) [CANCELADA]", w->worker_id, id, pc);
+                    w->ejecutando->estado = EXIT;
+                    qc_notificar_fin_error(w->ejecutando);
+                    quitar_cancelada(id);
+                    free(w->ejecutando);
+                } else {
+                    // Preempción normal: reencolar por prioridad
+                    log_info(logger, "## Worker %d devolvió contexto de la Query %d (PC=%d)", w->worker_id, id, pc);
+                    w->ejecutando->estado = READY;
+                    encolar_por_prioridad(w->ejecutando);
+                }
                 w->ejecutando = NULL;
                 pthread_mutex_lock(&mutex_trabajadores);
                 w->libre = true;
@@ -461,9 +558,11 @@ int main(int argc, char* argv[]) {
     //inicializo estructuras 
     lista_trabajadores =list_create();
     cola_consultas = queue_create();
+    canceladas_ids = list_create();
     pthread_mutex_init(&mutex_trabajadores, NULL);
     pthread_mutex_init(&mutex_cola, NULL);
     pthread_mutex_init(&mutex_id_consulta, NULL);
+    pthread_mutex_init(&mutex_canceladas, NULL);
 
     //hilo planificador FIFO
     pthread_t hilo_planificador;

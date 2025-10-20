@@ -39,7 +39,8 @@
 #define OP_FIN_QUERY_OK    20   // Worker -> Master (fin normal)
 #define OP_DESALOJAR       50   // Master -> Worker
 #define OP_DESALOJO_OK     51   // Worker -> Master (responde con PC)
-
+#define OP_QC_FIN_OK      61
+#define OP_QC_FIN_ERROR   60
 
 #define QC_PATH_MAX 256
 #define DESCRIPCION_MAX QC_PATH_MAX
@@ -107,5 +108,8 @@ void encolar_por_prioridad(Consulta* consulta);
 void remover_worker_por_socket(int socket);
 void  asignar_a_worker(Trabajador* w, Consulta* c); // envía OP_EJECUTAR_QUERY + payload
 void* worker_listener(void* arg);   // hilo por-worker: recibe FIN_OK, etc.
+void qc_notificar_fin_ok(Consulta* c);
+void qc_notificar_fin_error(Consulta* c);
 
+void cancelar_queries_por_qc_socket(int socket_qc); // READY -> EXIT, EXEC -> desalojo y EXIT
 #endif
