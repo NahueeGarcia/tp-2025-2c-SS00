@@ -33,6 +33,8 @@
 #define HANDSHAKE_WORKER 1
 #define HANDSHAKE_QUERY_CONTROL 2
 
+#define OP_ENVIAR_QUERY 100   // Worker -> Master (solicita query)
+#define OP_QUERY_DATA   101   // Master -> Worker (envía datos de la query)
 #define OP_EJECUTAR_QUERY  10   // ya lo usan QC y Master
 #define OP_FIN_QUERY_OK    20   // Worker -> Master (fin normal)
 #define OP_DESALOJAR       50   // Master -> Worker
@@ -41,6 +43,12 @@
 
 #define QC_PATH_MAX 256
 #define DESCRIPCION_MAX QC_PATH_MAX
+
+typedef struct {
+    uint32_t size;
+    void* stream;
+} t_buffer;
+
 typedef struct {
     uint32_t prioridad;           // host order (x86)
     char     path[QC_PATH_MAX];   // null-terminated

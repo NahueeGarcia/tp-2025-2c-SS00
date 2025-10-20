@@ -323,22 +323,41 @@ void* worker_listener(void* arg){
     Trabajador* w = (Trabajador*)arg;
     int op_code;
 
-    while (recv(w->socket, &op_code, sizeof(int), 0) > 0) {
-        if (op_code == OP_FIN_QUERY_OK) {
-            if (w->ejecutando) {
-                log_info(logger, "## Se terminó la Query %d en el Worker %d", w->ejecutando->id, w->worker_id);
-                w->ejecutando->estado = EXIT;
-                free(w->ejecutando);
-                w->ejecutando = NULL;
-            }
+    while (recv(w->socket, &op_code, sizeof(int), MSG_WAITALL) == sizeof(int)) {
+        //worker avisa que terminó una query
+        uint32_t id;
+        recv(w->socket, &id, sizeof(uint32_t), MSG_WAITALL);
+        if (w->ejecutando && w->ejecutando->id == id) {
+            log_info(logger, "## Se terminó la Query %d en el Worker %d",
+                         id, w->worker_id);
+
+            w->ejecutando->estado = EXIT;
+            // (Opcional: notificar al Query Control)
+            free(w->ejecutando);
+            w->ejecutando = NULL;
+
             pthread_mutex_lock(&mutex_trabajadores);
             w->libre = true;
             pthread_mutex_unlock(&mutex_trabajadores);
+        } else {
+            log_warning(logger, "Worker %d envió FIN_OK para Query %d que no coincide con la actual.", w->worker_id, id);
         }
-        // Podés agregar OP_DESALOJO_OK más adelante
     }
+        // Podés agregar OP_DESALOJO_OK más adelante
+    // Si el Worker se desconecta
+    if (w->ejecutando) {
+        log_warning(logger, "Worker %d se desconectó mientras ejecutaba Query %d. Se finaliza con error.",
+                    w->worker_id, w->ejecutando->id);
+        // (Opcional: notificar error al QC)
+        free(w->ejecutando);
+        w->ejecutando = NULL;
+    }
+
+    remover_worker_por_socket(w->socket);
+    close(w->socket);
     return NULL;
 }
+    
 
 int main(int argc, char* argv[]) {
     
