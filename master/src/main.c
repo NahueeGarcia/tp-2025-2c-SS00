@@ -286,7 +286,7 @@ void* hilo_aging(void* _) {
         }
         pthread_mutex_unlock(&mutex_cola);
     }
-    return NULL;
+    return NULL; 
 }
 
 //remover worker al desconectarse 
@@ -333,25 +333,57 @@ void* worker_listener(void* arg){
 
     while (recv(w->socket, &op_code, sizeof(int), MSG_WAITALL) == sizeof(int)) {
         //worker avisa que terminó una query
-        uint32_t id;
-        recv(w->socket, &id, sizeof(uint32_t), MSG_WAITALL);
-        if (w->ejecutando && w->ejecutando->id == id) {
-            log_info(logger, "## Se terminó la Query %d en el Worker %d",
+        if (op_code == OP_FIN_QUERY_OK) {
+            uint32_t id;
+            recv(w->socket, &id, sizeof(uint32_t), MSG_WAITALL);
+        
+            if (w->ejecutando && w->ejecutando->id == id) {
+                log_info(logger, "## Se terminó la Query %d en el Worker %d",
                          id, w->worker_id);
 
-            w->ejecutando->estado = EXIT;
-            // (Opcional: notificar al Query Control)
-            free(w->ejecutando);
-            w->ejecutando = NULL;
+                w->ejecutando->estado = EXIT;
+                // (Opcional: notificar al Query Control)
+                free(w->ejecutando);
+                w->ejecutando = NULL;
 
-            pthread_mutex_lock(&mutex_trabajadores);
-            w->libre = true;
-            pthread_mutex_unlock(&mutex_trabajadores);
-        } else {
-            log_warning(logger, "Worker %d envió FIN_OK para Query %d que no coincide con la actual.", w->worker_id, id);
+                pthread_mutex_lock(&mutex_trabajadores);
+                w->libre = true;
+                pthread_mutex_unlock(&mutex_trabajadores);
+            } else {
+                log_warning(logger, "Worker %d envió FIN_OK para Query %d que no coincide con la actual.", w->worker_id, id);
+            }
+        }
+        //worker responde a desalojo
+        else if (op_code == OP_DESALOJO_OK) {
+            uint32_t id, pc;
+            recv(w->socket, &id, sizeof(uint32_t), MSG_WAITALL);
+            recv(w->socket, &pc, sizeof(uint32_t), MSG_WAITALL);
+
+            if (w->ejecutando && w->ejecutando->id == (int)id) {
+                w->ejecutando->program_counter = pc;
+                w->ejecutando->estado = READY;
+
+                log_info(logger,
+                         "## Worker %d devolvió contexto de la Query %d (PC=%d)",
+                         w->worker_id, id, pc);
+
+                // Reencolar la query desalojada
+                encolar_por_prioridad(w->ejecutando);
+
+                w->ejecutando = NULL;
+                pthread_mutex_lock(&mutex_trabajadores);
+                w->libre = true;
+                pthread_mutex_unlock(&mutex_trabajadores);
+            }
+        }
+
+        // Mensaje inesperado
+        else {
+            log_warning(logger,
+                        "Worker %d envió op_code desconocido %d",
+                        w->worker_id, op_code);
         }
     }
-        // Podés agregar OP_DESALOJO_OK más adelante
     // Si el Worker se desconecta
     if (w->ejecutando) {
         log_warning(logger, "Worker %d se desconectó mientras ejecutaba Query %d. Se finaliza con error.",
@@ -365,7 +397,21 @@ void* worker_listener(void* arg){
     close(w->socket);
     return NULL;
 }
-    
+
+
+void enviar_desalojo(Trabajador* w, Consulta* nueva_consulta) {
+    if (!w || !w->ejecutando) return;
+    int op = OP_DESALOJAR;
+    enviar_mensaje(op, w->socket);  // usa tu wrapper de commons o send()
+    log_info(logger,
+             "## Se desaloja la Query %d (prioridad %d) para ejecutar la Query %d (prioridad %d) en el Worker %d",
+             w->ejecutando->id,
+             w->ejecutando->prioridad,
+             nueva_consulta->id,
+             nueva_consulta->prioridad,
+             w->worker_id);
+}
+
 
 int main(int argc, char* argv[]) {
     
