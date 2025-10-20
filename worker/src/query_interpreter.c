@@ -268,10 +268,10 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
 
             if(frame_liberado){
                 // Log Obligatorio
-                log_info(logger, "## Query %ld: Se reemplaza la página %s:%s/%i por la %s:%s/%i", query_id, data->file, data->tag, data->numero_pagina, file, tag, pag->numero_pagina);
+                log_info(logger, "Query %ld: Se libera el Marco: %i perteneciente al - File: %s - Tag: %s", query_id, frame, file, tag);
 
                 // Log Obligatorio
-                log_info(logger, "Query %ld: Se libera el Marco: %i perteneciente al - File: %s - Tag: %s", query_id, frame, file, tag);
+                log_info(logger, "## Query %ld: Se reemplaza la página %s:%s/%i por la %s:%s/%i", query_id, data->file, data->tag, data->numero_pagina, file, tag, pag->numero_pagina);
 
                 if(data) free(data);
             }               
@@ -374,10 +374,10 @@ char* worker_read(char* file, char* tag, char* direccion_base, int tamanio, long
 
             if(frame_liberado){
                 // Log Obligatorio
-                log_info(logger, "## Query %ld: Se reemplaza la página %s:%s/%i por la %s:%s/%i", query_id, data->file, data->tag, data->numero_pagina, file, tag, pag->numero_pagina);
+                log_info(logger, "Query %ld: Se libera el Marco: %i perteneciente al - File: %s - Tag: %s", query_id, frame, file, tag);
 
                 // Log Obligatorio
-                log_info(logger, "Query %ld: Se libera el Marco: %i perteneciente al - File: %s - Tag: %s", query_id, frame, file, tag);
+                log_info(logger, "## Query %ld: Se reemplaza la página %s:%s/%i por la %s:%s/%i", query_id, data->file, data->tag, data->numero_pagina, file, tag, pag->numero_pagina);
 
                 if(data) free(data);
             }               

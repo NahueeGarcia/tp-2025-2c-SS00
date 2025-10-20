@@ -109,6 +109,9 @@ void ejecutar_ciclo_instruccion(){
             break;
         }
 
+        // Log Obligatorio
+        log_info(logger, "## Query %i: Se recibe la Query. El path de operaciones es: %s", sol_query->query_id, sol_query->path);
+
         bool comparar_id(void* elemento) {
             t_query* q = (t_query*)elemento;
             return q->id == sol_query->query_id;
@@ -144,11 +147,16 @@ void ejecutar_ciclo_instruccion(){
             else{
                 enviar_contexto_query(sol_query, pc, socket_master);
                 desalojo_query = 0; // Reseteamos la variable para la siguiente query CAMBIAR LUEGO DE LO QUE LO IMPLEMENTE MASTER
+
+                 // Log Obligatorio
+                log_info(logger, "## Query %i: Desalojada por pedido del Master", sol_query->query_id);
                 break;
             }
         }
 
         destruir_solicitud_query(sol_query);
+
+       
     }
 
 }
