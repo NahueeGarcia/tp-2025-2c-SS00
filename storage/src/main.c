@@ -1,10 +1,9 @@
 #include "../include/main.h"
+#include "../include/atender_cliente.h"  // Esto habria que sacarlo de aca, solo es para probar
 
-extern void* atender_cliente(void* arg);   // Con esto compila, pero lo mejor es incluir el header de atender_cliente.h (no me funciona)
 
-
-config_storage* config=NULL;
-t_log* logger=NULL;
+config_storage* config;
+t_log* logger;
 
 int main(int argc, char* argv[]) {
 

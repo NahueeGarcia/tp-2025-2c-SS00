@@ -7,7 +7,7 @@ int enviar_tamanio_pagina(int fd_conexion, int tamanio_pagina, int *id_worker) {
     // recibir id del worker
     bytes = recv(fd_conexion, id_worker, sizeof(int32_t), MSG_WAITALL);
     if (bytes <= 0) {
-        perror("Error en send");
+        perror("Error en recv");
         return -1;
     }
 
