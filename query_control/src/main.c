@@ -34,7 +34,7 @@ int main(int argc, char* argv[]) {
     }
 
     // Log Obligatorio
-    log_info(logger, "## Conexión al Master exitosa. IP: %s, Puerto: %s", config->ip_master, config->puerto_master);
+    log_info(logger, "## Conexión al Master exitosa. IP: <%s>, Puerto: <%s>", config->ip_master, config->puerto_master);
 
     // Envio los datos que me pasaron por parametros al módulo Master
     enviar_datos_master(archivo_query, prioridad, conexion);
@@ -81,7 +81,7 @@ void enviar_datos_master(char* archivo_query, int prioridad, int socket){
     enviar_buffer(socket, buffer);
 
     // Log Obligatorio
-    log_info(logger, "## Solicitud de ejecución de Query: %s, prioridad: %i", archivo_query, prioridad);
+    log_info(logger, "## Solicitud de ejecución de Query: <%s>, prioridad: <%i>", archivo_query, prioridad);
 
     destruir_buffer(buffer); 
 }

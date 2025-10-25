@@ -254,7 +254,7 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
             t_pagina* pag_deserealizada = deserealizar_pagina(list_get(paginas_storage, i));
 
             // Log Obligatorio
-            log_info(logger, "Query %ld: - Memoria Miss - File: %s - Tag: %s - Pagina: %i", query_id, file, tag, pag_deserealizada->numero_pagina);
+            log_info(logger, "Query <%ld>: - Memoria Miss - File: <%s> - Tag: <%s> - Pagina: <%i>", query_id, file, tag, pag_deserealizada->numero_pagina);
 
             char* cadena_modificada = generar_cadena_modificada(pag_deserealizada, atoi(direccion_base), contenido, tamanio_pagina);
             bool frame_liberado = false;
@@ -268,23 +268,23 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
 
             if(frame_liberado){
                 // Log Obligatorio
-                log_info(logger, "Query %ld: Se libera el Marco: %i perteneciente al - File: %s - Tag: %s", query_id, frame, file, tag);
+                log_info(logger, "Query <%ld>: Se libera el Marco: <%i> perteneciente al - File: <%s> - Tag: <%s>", query_id, frame, file, tag);
 
                 // Log Obligatorio
-                log_info(logger, "## Query %ld: Se reemplaza la página %s:%s/%i por la %s:%s/%i", query_id, data->file, data->tag, data->numero_pagina, file, tag, pag->numero_pagina);
+                log_info(logger, "## Query <%ld>: Se reemplaza la página <%s:%s>/<%i> por la <%s:%s>/<%i>", query_id, data->file, data->tag, data->numero_pagina, file, tag, pag->numero_pagina);
 
                 if(data) free(data);
             }               
             else{
                 // Log Obligatorio
-                log_info(logger, "Query %ld: Se asigna el Marco: %i a la Página: %i perteneciente al - File: %s - Tag: %s", query_id, frame, pag->numero_pagina, file, tag);
+                log_info(logger, "Query <%ld>: Se asigna el Marco: <%i> a la Página: <%i> perteneciente al - File: <%s> - Tag: <%s>", query_id, frame, pag->numero_pagina, file, tag);
             }
 
             // Enviar uno por uno a memoria interna
             agregar_pagina(mem_interna, file, tag, pag);
 
             // Log Obligatorio
-            log_info(logger, "Query %ld: - Memoria Add - File: %s - Tag: %s - Pagina: %i - Marco: %i", query_id, file, tag, pag->numero_pagina, pag->frame);
+            log_info(logger, "Query <%ld>: - Memoria Add - File: <%s> - Tag: <%s> - Pagina: <%i> - Marco: <%i>", query_id, file, tag, pag->numero_pagina, pag->frame);
 
             list_remove_element(pags_necesarias, list_get(pags_faltantes, i));
         }
@@ -361,7 +361,7 @@ char* worker_read(char* file, char* tag, char* direccion_base, int tamanio, long
             t_pagina* pag_deserealizada = deserealizar_pagina(list_get(paginas_storage, i));
 
             // Log Obligatorio
-            log_info(logger, "Query %ld: - Memoria Miss - File: %s - Tag: %s - Pagina: %i", query_id, file, tag, pag_deserealizada->numero_pagina);
+            log_info(logger, "Query <%ld>: - Memoria Miss - File: <%s> - Tag: <%s> - Pagina: <%i>", query_id, file, tag, pag_deserealizada->numero_pagina);
 
             bool frame_liberado = false;
             t_data_reeemplazo_algoritmo* data = NULL;
@@ -374,23 +374,23 @@ char* worker_read(char* file, char* tag, char* direccion_base, int tamanio, long
 
             if(frame_liberado){
                 // Log Obligatorio
-                log_info(logger, "Query %ld: Se libera el Marco: %i perteneciente al - File: %s - Tag: %s", query_id, frame, file, tag);
+                log_info(logger, "Query <%ld>: Se libera el Marco: <%i> perteneciente al - File: <%s> - Tag: <%s>", query_id, frame, file, tag);
 
                 // Log Obligatorio
-                log_info(logger, "## Query %ld: Se reemplaza la página %s:%s/%i por la %s:%s/%i", query_id, data->file, data->tag, data->numero_pagina, file, tag, pag->numero_pagina);
+                log_info(logger, "## Query <%ld>: Se reemplaza la página <%s:%s>/<%i> por la <%s:%s>/<%i>", query_id, data->file, data->tag, data->numero_pagina, file, tag, pag->numero_pagina);
 
                 if(data) free(data);
             }               
             else{
                 // Log Obligatorio
-                log_info(logger, "Query %ld: Se asigna el Marco: %i a la Página: %i perteneciente al - File: %s - Tag: %s", query_id, frame, pag->numero_pagina, file, tag);
+                log_info(logger, "Query <%ld>: Se asigna el Marco: <%i> a la Página: <%i> perteneciente al - File: <%s> - Tag: <%s>", query_id, frame, pag->numero_pagina, file, tag);
             }
 
             // Enviar uno por uno a memoria interna
             agregar_pagina(mem_interna, file, tag, pag);
 
             // Log Obligatorio
-            log_info(logger, "Query %ld: - Memoria Add - File: %s - Tag: %s - Pagina: %i - Marco: %i", query_id, file, tag, pag->numero_pagina, pag->frame);
+            log_info(logger, "Query <%ld>: - Memoria Add - File: <%s> - Tag: <%s> - Pagina: <%i> - Marco: <%i>", query_id, file, tag, pag->numero_pagina, pag->frame);
 
             list_remove_element(pags_necesarias, list_get(pags_faltantes, i));
             list_add(lista_pags, pag);
@@ -569,7 +569,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
         int direccion_fisica = obtener_direccion_fisica(atoi(direccion_base), file, tag);
 
         // Log Obligatorio
-        log_info(logger, "Query %i: Acción: ESCRIBIR - Dirección Física: %i - Valor: %s", query_id, direccion_fisica, contenido);
+        log_info(logger, "Query <%i>: Acción: <ESCRIBIR> - Dirección Física: <%i> - Valor: <%s>", query_id, direccion_fisica, contenido);
 
         // Liberar memoria después de usar
         free(file);
@@ -601,7 +601,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
         int direccion_fisica = obtener_direccion_fisica(atoi(direccion_base), file, tag);
 
         // Log Obligatorio
-        log_info(logger, "Query %i: Acción: LEER - Dirección Física: %i - Valor: %s", query_id, direccion_fisica, datos_leidos);
+        log_info(logger, "Query <%i>: Acción: <LEER> - Dirección Física: <%i> - Valor: <%s>", query_id, direccion_fisica, datos_leidos);
 
         // Liberar memoria después de usar
         destruir_buffer(buffer);
@@ -712,7 +712,7 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
     char* instruccion = instruccion_a_string(query_instruccion->instruccion);
 
     // Log obligatorio
-    log_info(logger, "## Query %i: - Instrucción realizada: %s", query_id, instruccion);
+    log_info(logger, "## Query <%i>: - Instrucción realizada: <%s>", query_id, instruccion);
 }
 
 t_pagina* deserealizar_pagina(t_buffer* paquete_pagina){
