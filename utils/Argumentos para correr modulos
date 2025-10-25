@@ -5,3 +5,6 @@
 ../worker.config 1
 ../worker.config 2
 ../worker.config 3
+
+------> Storage
+../storage.config
