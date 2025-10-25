@@ -72,7 +72,7 @@ int mkdir_if_not_exists(const char* path, mode_t mode) {
 
 // Crea todos los directorios en la ruta dada (similar a mkdir -p)
 int ensure_dirs_recursive(const char* path, mode_t mode) {
-    char tmp[MAX_PATH]; 
+    char tmp[PATH_MAX]; 
     
     // para copiar y asegurar el terminador nulo.
     snprintf(tmp, sizeof(tmp), "%s", path); 

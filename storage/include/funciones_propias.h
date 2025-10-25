@@ -25,19 +25,6 @@
 extern t_log* logger; 
 extern config_storage* config;
 
-typedef enum { 
-    STATE_WIP,        // Work In Progress: archivo en construcción
-    STATE_COMMITED    // Archivo finalizado y persistido
-} meta_state;
-
-typedef struct {
-    uint64_t size_bytes;
-    meta_state state;
-    uint32_t* bloques;   // array dinámico de bloques lógicos -> números de bloque físico
-    uint32_t bloques_count;
-} metadata_t;
-
-
 int storage_create(char* file, char* tag, uint32_t tamanio);
 int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio);
 int storage_tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino);
