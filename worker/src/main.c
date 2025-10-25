@@ -44,6 +44,18 @@ int main(int argc, char* argv[]) {
         exit(EXIT_FAILURE);
     }
     log_debug(logger, "Conexión exitosa al Master en %s:%s", config->ip_master, config->puerto_master);
+    
+    //agrego hadshake logico para identificar en el master 
+    int tipo_cliente = HANDSHAKE_WORKER; // 1 = Worker, 2 = Query Control
+    if (send(socket_master, &tipo_cliente, sizeof(int), 0) <= 0) {
+        log_error(logger, "Error enviando handshake al Master");
+        close(socket_master);
+        destruir_config(config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
+    
+    log_info(logger, "Conexión exitosa al Master en %s:%s", config->ip_master, config->puerto_master);
 
     // Conexión al Storage
     socket_storage = crear_conexion(config->ip_storage, config->puerto_storage);

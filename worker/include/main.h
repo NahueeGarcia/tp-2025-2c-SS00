@@ -20,6 +20,9 @@
 #include "memoria_interna.h"
 #include "comunicacion.h"
 
+#define HANDSHAKE_WORKER 1
+#define HANDSHAKE_QUERY_CONTROL 2
+
 
 extern config_worker* config;
 extern t_log* logger;

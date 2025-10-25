@@ -24,6 +24,10 @@
 
 #include <stdint.h>
 
+#define HANDSHAKE_WORKER 1
+#define HANDSHAKE_QUERY_CONTROL 2
+
+
 extern config_query_control* config;
 extern t_log* logger;
 

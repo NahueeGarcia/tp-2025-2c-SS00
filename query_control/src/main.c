@@ -36,6 +36,16 @@ int main(int argc, char* argv[]) {
     // Log Obligatorio
     log_info(logger, "## Conexión al Master exitosa. IP: <%s>, Puerto: <%s>", config->ip_master, config->puerto_master);
 
+    //agrego hadshake logico para identificar en el master 
+    int tipo_cliente = HANDSHAKE_QUERY_CONTROL; // 1 = Worker, 2 = Query Control
+    if (send(conexion, &tipo_cliente, sizeof(int), 0) <= 0) {
+        log_error(logger, "Error enviando handshake al Master");
+        close(conexion);
+        destruir_config(config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
+
     // Envio los datos que me pasaron por parametros al módulo Master
     enviar_datos_master(archivo_query, prioridad, conexion);
 
