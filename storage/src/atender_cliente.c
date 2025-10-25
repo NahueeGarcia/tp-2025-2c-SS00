@@ -8,17 +8,11 @@ static pthread_mutex_t g_mutex_workers = PTHREAD_MUTEX_INITIALIZER;
 
 void* atender_cliente(void* arg) {
 
-    log_info(logger, "Entro a atender cliente");
-
     int socket_cliente = *(int*)arg;
     free(arg);
 
     int tamanio_pagina = 4096; // Pasar el DEFAULT_BLOCK_SIZE (obtenerlo de forma dinamica)
     int id_worker;
-
-    /////////////////////////////////////////////////
-    // Aca esta el problema, no llega al handshake //
-    /////////////////////////////////////////////////
 
     // Handshake con el cliente (worker)
     if (enviar_tamanio_pagina(socket_cliente, tamanio_pagina, &id_worker) != 0) {
@@ -29,12 +23,6 @@ void* atender_cliente(void* arg) {
         pthread_mutex_unlock(&g_mutex_workers);
         return NULL;
     }
-
-    //////////////////////////////////////
-    // Aca deberia terminar el problema //
-    //////////////////////////////////////
-
-    log_info(logger, "Paso el if con el handshake"); // Hasta aca no llega
 
     pthread_mutex_lock(&g_mutex_workers);
     int cant_actual = ++g_cantidad_workers;
