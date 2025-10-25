@@ -1,6 +1,7 @@
 #include "../include/inicializar_estructura.h"
 #include "../include/utils_storage.h"
 
+// Habria que dividir esta mega funcion en funciones mas chicas (que cada funcion cree un directorio o archivo especifico)
 
 // Inicializa la estructura de archivos del Storage
 void inicializar_estructura(char* punto_montaje, t_log* logger) {

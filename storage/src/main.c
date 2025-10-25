@@ -8,8 +8,16 @@ t_log* logger=NULL;
 
 int main(int argc, char* argv[]) {
 
+    // Argumentos
+    if(argc != 2){
+        printf("Uso: %s [archivo_config] \n", argv[0]);
+        return EXIT_FAILURE;
+    }
+
+    char* archivo_config = argv[1];
+
     // Abrimos el config primero
-    config = configuracion_storage();
+    config = configuracion_storage(archivo_config);
 
     // Iniciamos el logger
     logger = iniciar_logger("storage_logs.log", "STORAGE_LOGGER", true, config->log_level);
@@ -59,15 +67,15 @@ int main(int argc, char* argv[]) {
     return 0;
 }
 
-    
-config_storage* configuracion_storage(){
+
+config_storage* configuracion_storage(char* archivo_config){
     config_storage* config = malloc(sizeof(config_storage));
     if (config == NULL) {
         perror("malloc");
         exit(EXIT_FAILURE);
     }
 
-    config->config = iniciar_config("storage.config");
+    config->config = iniciar_config(archivo_config);
     config->puerto_escucha = config_get_string_value(config->config, "PUERTO_ESCUCHA");
     config->fresh_start = config_get_string_value(config->config, "FRESH_START");
     config->punto_montaje = config_get_string_value(config->config, "PUNTO_MONTAJE");
