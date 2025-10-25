@@ -13,7 +13,7 @@
 #include <commons/log.h>    // t_log, log_info, log_error, log_warning
 #include <commons/config.h> // t_config, config_create, config_get_int_value, config_destroy
 
-
+#include <limits.h> // Esto es para PATH_MAX
 
 
 void inicializar_estructura(char* punto_montaje, t_log* logger);
