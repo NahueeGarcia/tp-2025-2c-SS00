@@ -79,15 +79,6 @@ typedef struct{
     Consulta* ejecutando;
 } Trabajador;
 
-
-typedef struct {
-    t_config* config;
-    char* puerto_escucha;
-    char* algoritmo_planificacion; // FIFO / PRIORIDADES
-    int tiempo_aging;
-    t_log_level log_level;
-} config_master;
-
 extern config_master* config;
 extern t_log* logger;
 

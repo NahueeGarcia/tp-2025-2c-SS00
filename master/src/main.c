@@ -133,6 +133,7 @@ void cancelar_queries_por_qc_socket(int socket_qc) {
         //pedir desalojo y marcal cancelada para no encolar cuando llegue op_desalojo_ok
         marcar_cancelada(victima->ejecutando->id);
         int op = OP_DESALOJAR;
+        //enviar_op_code();
         enviar_mensaje(op, victima->socket); // tu wrapper commons (o send())
         log_info(logger, "## Se solicita desalojo de la Query %d por desconexión del Query Control.",
                  victima->ejecutando->id);
