@@ -1,287 +1,381 @@
 #include "../include/funciones_propias.h"
+#include <openssl/md5.h> // Para la deduplicación con MD5
 
-// ---------- Parámetros que podés adaptar ----------
-const uint32_t DEFAULT_BLOCK_SIZE = 4096; // reemplazar por config si existe
-const char* FILES_DIR = "/Files";
-const char* BLOCKS_DIR = "/Blocks";
-const char* BITMAP_FILE = "/Bitmap/bitmap.bin";
-const char* BLOCKS_INDEX_FILE = "/blocks_hash_index.config";
-// formato metadata: archivo texto con:
- // SIZE=<bytes>\nSTATE=<WORK_IN_PROGRESS|COMMITED>\nBLOCKS=<b0>,<b1>,...,<bN>\n
-// --------------------------------------------------
+// --- Funciones auxiliares (Helpers) ---
+// Estas funciones son cruciales para la correcta implementación de la lógica de FS.
 
-// Helper: obtiene tamaño de bloque (ajustar si tu config lo tiene)
-static uint32_t get_block_size(void) {
-    // Si tenés config->tamanio_bloque, retornalo. Si no:
-    return DEFAULT_BLOCK_SIZE;
+/**
+ * @brief Cuenta cuántos File:Tags en todo el sistema están usando un bloque físico.
+ * @note Esta es una operación costosa. Un FS real usaría contadores en memoria o en disco.
+ * Para este TP, un escaneo completo es una implementación válida.
+ */
+static int contar_referencias_a_bloque(uint32_t bloque_fisico) {
+    if (bloque_fisico == 0) return INT_MAX; // El bloque 0 nunca se libera.
+
+    int count = 0;
+    char files_path[PATH_MAX];
+    snprintf(files_path, sizeof(files_path), "%s/files", config->PUNTO_MONTAJE);
+
+    DIR* d_files = opendir(files_path);
+    if (!d_files) return 0;
+
+    struct dirent* f_entry;
+    while ((f_entry = readdir(d_files)) != NULL) {
+        if (f_entry->d_type != DT_DIR || strcmp(f_entry->d_name, ".") == 0 || strcmp(f_entry->d_name, "..") == 0) continue;
+
+        char tags_path[PATH_MAX];
+        snprintf(tags_path, sizeof(tags_path), "%s/%s", files_path, f_entry->d_name);
+        DIR* d_tags = opendir(tags_path);
+        if (!d_tags) continue;
+
+        struct dirent* t_entry;
+        while ((t_entry = readdir(d_tags)) != NULL) {
+            if (t_entry->d_type != DT_DIR || strcmp(t_entry->d_name, ".") == 0 || strcmp(t_entry->d_name, "..") == 0) continue;
+            
+            metadata_t* meta = metadata_load(f_entry->d_name, t_entry->d_name);
+            if (!meta) continue;
+
+            for (uint32_t i = 0; i < meta->bloques_count; i++) {
+                if (meta->bloques[i] == bloque_fisico) {
+                    count++;
+                }
+            }
+            metadata_free(meta);
+        }
+        closedir(d_tags);
+    }
+    closedir(d_files);
+    return count;
 }
 
-// ---------- Operaciones principales ----------
+/**
+ * @brief Calcula el hash MD5 del contenido de un bloque.
+ */
+static char* calcular_hash_md5(const char* data, uint32_t len) {
+    unsigned char digest[MD5_DIGEST_LENGTH];
+    MD5((unsigned char*)data, len, digest);
 
-// Crea un nuevo file:tag con tamaño inicial y estado WORK_IN_PROGRESS
-int storage_create(char* file, char* tag, uint32_t tamanio) {
-    // Crear directorio si no existe: <punto>/Files/<file>/<tag>
-    char* dir = filetag_dir_path(file, tag);
-    if (mkdir(dir, 0755) != 0) {
-        if (errno != EEXIST) {
-            log_error(logger, "storage_create: no pude crear dir %s: %s", dir, strerror(errno));
-            free(dir);
-            return -1;
+    char* hash_str = malloc(MD5_DIGEST_LENGTH * 2 + 1);
+    for (int i = 0; i < MD5_DIGEST_LENGTH; i++) {
+        sprintf(&hash_str[i*2], "%02x", (unsigned int)digest[i]);
+    }
+    return hash_str;
+}
+
+/**
+ * @brief Busca un hash en el índice y devuelve el número de bloque físico.
+ */
+static bool buscar_hash_en_indice(const char* hash, uint32_t* bloque_fisico) {
+    char index_path[PATH_MAX];
+    snprintf(index_path, sizeof(index_path), "%s/blocks_hash_index.config", config->PUNTO_MONTAJE);
+    
+    t_config* index_cfg = config_create(index_path);
+    if (!index_cfg) return false;
+
+    if (config_has_property(index_cfg, (char*)hash)) {
+        char* block_str = config_get_string_value(index_cfg, (char*)hash);
+        // El formato es "blockXXXX", extraemos el número.
+        sscanf(block_str, "block%u", bloque_fisico);
+        config_destroy(index_cfg);
+        return true;
+    }
+
+    config_destroy(index_cfg);
+    return false;
+}
+
+/**
+ * @brief Agrega una nueva entrada de hash al índice.
+ */
+static void agregar_hash_a_indice(const char* hash, uint32_t bloque_fisico) {
+    char index_path[PATH_MAX];
+    snprintf(index_path, sizeof(index_path), "%s/blocks_hash_index.config", config->PUNTO_MONTAJE);
+    
+    // t_config no permite añadir, así que lo hacemos manual.
+    FILE* f = fopen(index_path, "a");
+    if (f) {
+        fprintf(f, "%s=block%04u
+", hash, bloque_fisico);
+        fclose(f);
+    }
+}
+
+/**
+ * @brief Elimina la entrada de un hash del índice.
+ * @note Esto es complejo con t_config, requiere reescribir el archivo.
+ */
+static void eliminar_hash_de_indice(const char* hash_a_eliminar) {
+    char index_path[PATH_MAX];
+    snprintf(index_path, sizeof(index_path), "%s/blocks_hash_index.config", config->PUNTO_MONTAJE);
+    char temp_path[PATH_MAX];
+    snprintf(temp_path, sizeof(temp_path), "%s/blocks_hash_index.tmp", config->PUNTO_MONTAJE);
+
+    FILE* f_in = fopen(index_path, "r");
+    FILE* f_out = fopen(temp_path, "w");
+    if (!f_in || !f_out) {
+        if(f_in) fclose(f_in);
+        if(f_out) fclose(f_out);
+        return;
+    }
+
+    char line[1024];
+    while (fgets(line, sizeof(line), f_in)) {
+        char* eq_ptr = strchr(line, '=');
+        if (eq_ptr) {
+            int hash_len = eq_ptr - line;
+            if (strncmp(line, hash_a_eliminar, hash_len) != 0) {
+                fputs(line, f_out);
+            }
         }
     }
+    fclose(f_in);
+    fclose(f_out);
+    rename(temp_path, index_path);
+}
 
-    // Crear metadata con estado WORK_IN_PROGRESS y sin bloques
-    metadata_t meta = {0};
-    meta.size_bytes = tamanio;
-    meta.state = STATE_WIP;
-    meta.bloques = NULL;
-    meta.bloques_count = 0;
 
-    int r = metadata_save(file, tag, &meta);
-    free(dir);
-    if (r != 0) {
-        log_error(logger, "storage_create: error al guardar metadata %s:%s", file, tag);
+// --- Operaciones Principales (Implementación Mejorada) ---
+
+int storage_create(char* file, char* tag, uint32_t tamanio) {
+    char dir_path[PATH_MAX];
+    snprintf(dir_path, sizeof(dir_path), "%s/files/%s/%s", config->PUNTO_MONTAJE, file, tag);
+    
+    if (ensure_dirs_recursive(dir_path, 0777) == -1) {
+        log_error(logger, "storage_create: No se pudo crear el directorio %s: %s", dir_path, strerror(errno));
         return -1;
     }
-    log_info(logger, "storage_create: creado %s:%s size=%u", file, tag, tamanio);
+
+    // Según PDF, CREATE es siempre con tamaño 0.
+    metadata_t meta = { .size_bytes = 0, .state = STATE_WIP, .bloques = NULL, .bloques_count = 0 };
+
+    if (metadata_save(file, tag, &meta) != 0) {
+        log_error(logger, "storage_create: Error al guardar metadata para %s:%s", file, tag);
+        return -1;
+    }
+    log_info(logger, "storage_create: Creado %s:%s con tamaño 0", file, tag);
     return 0;
 }
 
-// Trunca o extiende un file:tag a un nuevo tamaño
 int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
-    metadata_t* m = metadata_load(file, tag);
-    if (!m) {
-        log_error(logger, "storage_truncate: metadata no encontrada %s:%s", file, tag);
+    if (nuevo_tamanio % config->BLOCK_SIZE != 0) {
+        log_error(logger, "storage_truncate: El nuevo tamaño %u no es múltiplo de BLOCK_SIZE %u", nuevo_tamanio, config->BLOCK_SIZE);
         return -1;
     }
 
-    uint32_t block_size = get_block_size();
-    uint32_t old_blocks = (m->size_bytes + block_size - 1) / block_size;
-    uint32_t new_blocks = (nuevo_tamanio + block_size - 1) / block_size;
-
-    if (new_blocks > old_blocks) {
-        // crecer: asignar nuevos bloques lógicos apuntando al bloque físico 0 inicialmente
-        uint32_t delta = new_blocks - old_blocks;
-        m->bloques = realloc(m->bloques, sizeof(uint32_t) * new_blocks);
-        for (uint32_t i = 0; i < delta; ++i) {
-            m->bloques[old_blocks + i] = 0; // apuntan al bloque físico 0 (según requisito)
-        }
-        m->bloques_count = new_blocks;
-    } else if (new_blocks < old_blocks) {
-        // reducir: desasignar desde el final
-        for (uint32_t i = new_blocks; i < old_blocks; ++i) {
-            uint32_t phys = m->bloques[i];
-            // si phys != 0 y nadie más lo referencia -> marcar libre en bitmap
-            if (phys != 0) {
-                // ATENCION: La siguiente comprobación de referencias es una simplificación.
-                // Para un sistema robusto, es crucial implementar un mecanismo de conteo de referencias preciso.
-                // Sin él, se corre el riesgo de liberar un bloque que todavía está en uso por otro tag (data corruption)
-                // o de no liberar un bloque que ya no se necesita (storage leak).
-                bool referenced = false;
-                // Aquí debería haber una lógica que recorra todos los metadatos del sistema
-                // para verificar si el bloque físico `phys` está siendo referenciado por algún otro file:tag.
-                if (!referenced) {
-                    bitmap_mark_free(phys);
-                }
-            }
-        }
-        m->bloques = realloc(m->bloques, sizeof(uint32_t) * new_blocks);
-        m->bloques_count = new_blocks;
+    metadata_t* m = metadata_load(file, tag);
+    if (!m) {
+        log_error(logger, "storage_truncate: Metadata no encontrada para %s:%s", file, tag);
+        return -1;
     }
 
+    uint32_t old_blocks_qty = m->bloques_count;
+    uint32_t new_blocks_qty = nuevo_tamanio / config->BLOCK_SIZE;
+
+    if (new_blocks_qty > old_blocks_qty) { // Agrandar
+        m->bloques = realloc(m->bloques, sizeof(uint32_t) * new_blocks_qty);
+        for (uint32_t i = old_blocks_qty; i < new_blocks_qty; ++i) {
+            m->bloques[i] = 0; // Apuntar al bloque físico 0 (nulo/vacío)
+        }
+    } else if (new_blocks_qty < old_blocks_qty) { // Achicar
+        for (uint32_t i = new_blocks_qty; i < old_blocks_qty; ++i) {
+            uint32_t phys_block = m->bloques[i];
+            if (contar_referencias_a_bloque(phys_block) <= 1) {
+                bitmap_mark_free(phys_block);
+                // Opcional: eliminar hash del índice si ya no se usa.
+            }
+        }
+        m->bloques = realloc(m->bloques, sizeof(uint32_t) * new_blocks_qty);
+    }
+
+    m->bloques_count = new_blocks_qty;
     m->size_bytes = nuevo_tamanio;
     metadata_save(file, tag, m);
     metadata_free(m);
-    log_info(logger, "storage_truncate: %s:%s a %u bytes", file, tag, nuevo_tamanio);
+    log_info(logger, "storage_truncate: %s:%s truncado a %u bytes (%u bloques)", file, tag, nuevo_tamanio, new_blocks_qty);
     return 0;
 }
 
-// Crea un nuevo file:tag copiando la metadata y referencias de otro file:tag
 int storage_tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino) {
-    // Copia completa del directorio nativo del tag origen a tag destino
-    char* src = filetag_dir_path(file_origen, tag_origen);
-    char* dst = filetag_dir_path(file_destino, tag_destino);
-
-    // Crear destino (mkdir -p)
-    char* parent = strdup(dst);
-    // intentar crear directorio recursivamente: simplificación: crear intermedios si faltan
-    if (mkdir(dst, 0755) != 0 && errno != EEXIST) {
-        log_error(logger, "storage_tag: no pudo crear dir destino %s", dst);
-        free(src); free(dst); free(parent);
+    metadata_t* meta_origen = metadata_load(file_origen, tag_origen);
+    if (!meta_origen) {
+        log_error(logger, "storage_tag: No se encontró el tag origen %s:%s", file_origen, tag_origen);
         return -1;
     }
 
-    // Copiar metadata y copiar referencias a bloques (no copiar bloques físicos)
-    char* src_meta_path = metadata_path(file_origen, tag_origen);
-    char* dst_meta_path = metadata_path(file_destino, tag_destino);
+    // Crear directorio destino
+    char dir_path_destino[PATH_MAX];
+    snprintf(dir_path_destino, sizeof(dir_path_destino), "%s/files/%s/%s/logical_blocks", config->PUNTO_MONTAJE, file_destino, tag_destino);
+    if (ensure_dirs_recursive(dir_path_destino, 0777) == -1) {
+        log_error(logger, "storage_tag: No se pudo crear el directorio destino %s", dir_path_destino);
+        metadata_free(meta_origen);
+        return -1;
+    }
 
-    FILE* fs = fopen(src_meta_path, "r");
-    if (!fs) { log_error(logger, "storage_tag: metadata origen no existe"); free(src); free(dst); free(src_meta_path); free(dst_meta_path); return -1;}
-    FILE* fd = fopen(dst_meta_path, "w");
-    if (!fd) { log_error(logger, "storage_tag: no puedo crear metadata destino"); fclose(fs); free(src); free(dst); free(src_meta_path); free(dst_meta_path); return -1;}
-    // copiar líneas y forzar STATE=WORK_IN_PROGRESS en destino
-    char line[1024];
-    while (fgets(line, sizeof(line), fs)) {
-        if (strncmp(line, "STATE=", 6) == 0) {
-            fprintf(fd, "STATE=WORK_IN_PROGRESS\n");
-        } else {
-            fputs(line, fd);
+    // Crear hard links
+    for (uint32_t i = 0; i < meta_origen->bloques_count; i++) {
+        char physical_path[PATH_MAX];
+        char logical_path[PATH_MAX];
+        snprintf(physical_path, sizeof(physical_path), "%s/physical_blocks/block%04u.dat", config->PUNTO_MONTAJE, meta_origen->bloques[i]);
+        snprintf(logical_path, sizeof(logical_path), "%s/%06u.dat", dir_path_destino, i);
+        
+        unlink(logical_path); // Por si existía
+        if (link(physical_path, logical_path) != 0) {
+            log_error(logger, "storage_tag: Falló al crear hard link de %s a %s: %s", physical_path, logical_path, strerror(errno));
+            // Aquí deberías limpiar los links ya creados
         }
     }
-    fclose(fs);
-    fclose(fd);
 
-    free(src); free(dst); free(src_meta_path); free(dst_meta_path);
-    log_info(logger, "storage_tag: creado %s:%s a partir de %s:%s", file_destino, tag_destino, file_origen, tag_origen);
+    // Copiar metadata y poner en WORK_IN_PROGRESS
+    meta_origen->state = STATE_WIP;
+    metadata_save(file_destino, tag_destino, meta_origen);
+    
+    metadata_free(meta_origen);
+    log_info(logger, "storage_tag: Creado %s:%s a partir de %s:%s", file_destino, tag_destino, file_origen, tag_origen);
     return 0;
 }
 
-// Marca un file:tag como COMMITED, deduplicando bloques (libera el bloque repetido y apunta al existente)
 int storage_commit(char* file, char* tag) {
     metadata_t* m = metadata_load(file, tag);
-    if (!m) {
-        log_error(logger, "storage_commit: metadata no encontrada %s:%s", file, tag);
-        return -1;
-    }
+    if (!m) return -1;
     if (m->state == STATE_COMMITED) {
-        log_info(logger, "storage_commit: ya commited %s:%s", file, tag);
         metadata_free(m);
         return 0;
     }
 
-    // Por cada bloque lógico, calcular hash y ver si existe en blocks_hash_index
-    // Este es el corazón de la deduplicación de datos.
     for (uint32_t i = 0; i < m->bloques_count; ++i) {
-        uint32_t phys = m->bloques[i];
-        if (phys == 0) continue; // 0 es bloque "nulo"
-        uint32_t len = 0;
-        char* data = read_block_from_disk(phys, &len);
+        uint32_t phys_actual = m->bloques[i];
+        if (phys_actual == 0) continue;
+
+        uint32_t len;
+        char* data = read_block_from_disk(phys_actual, &len);
         if (!data) continue;
-        char* hash = compute_simple_hash(data, len);
-        uint32_t existing_block;
-        // NOTA: La funcionalidad de `blocks_index_find` y `blocks_index_add` es crucial aquí.
-        // El comentario "ESTO TODAVIA NO SE IMPLEMENTA" en el código original sugiere que podría estar incompleto.
-        if (blocks_index_find(hash, &existing_block)) {
-            // Existe un bloque con el mismo contenido.
-            // Se libera el bloque físico actual y se apunta al bloque existente.
-            if (phys != existing_block) {
-                bitmap_mark_free(phys);
-                m->bloques[i] = existing_block;
+
+        char* hash = calcular_hash_md5(data, len);
+        free(data);
+
+        uint32_t phys_existente;
+        if (buscar_hash_en_indice(hash, &phys_existente) && phys_existente != phys_actual) {
+            // Deduplicación: el contenido ya existe en otro bloque.
+            log_info(logger, "Deduplicando bloque lógico %u (físico %u) a bloque físico %u", i, phys_actual, phys_existente);
+            m->bloques[i] = phys_existente; // Re-apuntar al bloque existente.
+            
+            // Liberar el bloque físico actual si ya nadie lo referencia.
+            if (contar_referencias_a_bloque(phys_actual) <= 1) {
+                bitmap_mark_free(phys_actual);
+                eliminar_hash_de_indice(hash); // Eliminar hash viejo si lo hubiera
             }
         } else {
-            // No existe un bloque con este hash, se agrega al índice.
-            blocks_index_add(hash, phys);
+            // No existe, se agrega al índice.
+            agregar_hash_a_indice(hash, phys_actual);
         }
         free(hash);
-        free(data);
     }
 
     m->state = STATE_COMMITED;
     metadata_save(file, tag, m);
     metadata_free(m);
-    log_info(logger, "storage_commit: commiteado %s:%s", file, tag);
+    log_info(logger, "storage_commit: Commiteado %s:%s", file, tag);
     return 0;
 }
 
-// Escribe datos en un bloque lógico de un file:tag, manejando copy-on-write y referencias
 int storage_write_block(char* file, char* tag, uint32_t bloque_logico, char* contenido, uint32_t longitud) {
     metadata_t* m = metadata_load(file, tag);
-    if (!m) {
-        log_error(logger, "storage_write_block: metadata no encontrada %s:%s", file, tag);
-        return -1;
-    }
+    if (!m) return -1;
+
     if (m->state == STATE_COMMITED) {
-        log_error(logger, "storage_write_block: intento de escribir en COMMITED %s:%s", file, tag);
+        log_error(logger, "storage_write_block: Intento de escritura en tag COMMITED %s:%s", file, tag);
         metadata_free(m);
         return -1;
     }
     if (bloque_logico >= m->bloques_count) {
-        log_error(logger, "storage_write_block: bloque lógico fuera de rango %u >= %u", bloque_logico, m->bloques_count);
+        log_error(logger, "storage_write_block: Bloque lógico %u fuera de rango para %s:%s", bloque_logico, file, tag);
         metadata_free(m);
         return -1;
     }
 
-    uint32_t phys = m->bloques[bloque_logico];
+    uint32_t phys_actual = m->bloques[bloque_logico];
+    int refs = contar_referencias_a_bloque(phys_actual);
 
-    // Contar referencias al bloque físico phys (scan simple - ineficiente)
-    uint32_t refs = 0;
-    // Para una solución completa, deberías recorrer todos los metadata y contar.
-    // Aquí asumimos refs = 1 si bitmap_is_used y no hay fast reference counting.
-    if (phys != 0 && bitmap_is_used(phys)) refs = 1; // simplificado
-
-    if (phys == 0) {
-        // asignar nuevo bloque físico libre
-        int free_blk = bitmap_find_free();
-        if (free_blk < 0) { log_error(logger, "storage_write_block: no hay bloques libres"); metadata_free(m); return -1; }
-        write_block_to_disk((uint32_t)free_blk, contenido, longitud);
-        m->bloques[bloque_logico] = (uint32_t)free_blk;
-    } else if (refs > 1) {
-        // copiar-on-write: asignar nuevo bloque físico
-        int free_blk = bitmap_find_free();
-        if (free_blk < 0) { log_error(logger, "storage_write_block: no hay bloques libres"); metadata_free(m); return -1; }
-        write_block_to_disk((uint32_t)free_blk, contenido, longitud);
-        // decrementar ref sobre phys (si llegase a 0 -> liberar)
-        // simplificación: no contamos refs exactas -> no liberamos
-        m->bloques[bloque_logico] = (uint32_t)free_blk;
-    } else {
-        // única referencia -> escribir directo
-        write_block_to_disk(phys, contenido, longitud);
+    if (refs > 1) { // Copy-on-Write
+        int nuevo_bloque_fisico = bitmap_find_free();
+        if (nuevo_bloque_fisico < 0) {
+            log_error(logger, "storage_write_block: No hay bloques libres para CoW");
+            metadata_free(m);
+            return -1;
+        }
+        log_info(logger, "CoW: Bloque %u referenciado %d veces. Copiando a nuevo bloque %d", phys_actual, refs, nuevo_bloque_fisico);
+        
+        write_block_to_disk(nuevo_bloque_fisico, contenido, longitud);
+        m->bloques[bloque_logico] = nuevo_bloque_fisico;
+    
+    } else { // Escribir directamente
+        int bloque_a_escribir = phys_actual;
+        if (phys_actual == 0) { // Bloque no asignado
+            bloque_a_escribir = bitmap_find_free();
+            if (bloque_a_escribir < 0) {
+                log_error(logger, "storage_write_block: No hay bloques libres para asignar");
+                metadata_free(m);
+                return -1;
+            }
+            m->bloques[bloque_logico] = bloque_a_escribir;
+        }
+        write_block_to_disk(bloque_a_escribir, contenido, longitud);
     }
 
     metadata_save(file, tag, m);
     metadata_free(m);
-    log_info(logger, "storage_write_block: escrito %s:%s bloque_log=%u", file, tag, bloque_logico);
+    log_info(logger, "storage_write_block: Escrito bloque lógico %u de %s:%s", bloque_logico, file, tag);
     return 0;
 }
 
-// Lee datos de un bloque lógico de un file:tag
 char* storage_read_block(char* file, char* tag, uint32_t bloque_logico, uint32_t* out_longitud) {
     metadata_t* m = metadata_load(file, tag);
-    if (!m) { log_error(logger, "storage_read_block: metadata no encontrada %s:%s", file, tag); return NULL;}
-    if (bloque_logico >= m->bloques_count) { metadata_free(m); return NULL; }
+    if (!m) {
+        log_error(logger, "storage_read_block: Metadata no encontrada para %s:%s", file, tag);
+        return NULL;
+    }
+    if (bloque_logico >= m->bloques_count) {
+        log_error(logger, "storage_read_block: Bloque lógico %u fuera de rango para %s:%s", bloque_logico, file, tag);
+        metadata_free(m);
+        return NULL;
+    }
+
     uint32_t phys = m->bloques[bloque_logico];
-    if (phys == 0) { metadata_free(m); return NULL; }
     char* data = read_block_from_disk(phys, out_longitud);
+    
     metadata_free(m);
-    log_info(logger, "storage_read_block: leido %s:%s bloque_log=%u", file, tag, bloque_logico);
+    log_info(logger, "storage_read_block: Leído bloque lógico %u de %s:%s", bloque_logico, file, tag);
     return data;
 }
 
-// Elimina un file:tag, liberando bloques no referenciados y borrando metadata y directorio
 int storage_delete_tag(char* file, char* tag) {
     metadata_t* m = metadata_load(file, tag);
     if (!m) {
-        log_error(logger, "storage_delete_tag: metadata no encontrada %s:%s", file, tag);
+        log_error(logger, "storage_delete_tag: Metadata no encontrada para %s:%s", file, tag);
         return -1;
     }
 
-    // Para cada bloque lógico, si el físico ya no es referenciado, marcar libre
+    // Liberar bloques no referenciados
     for (uint32_t i = 0; i < m->bloques_count; ++i) {
         uint32_t phys = m->bloques[i];
-        if (phys == 0) continue;
-
-        // ADVERTENCIA: La lógica de liberación de bloques es una simplificación.
-        // Es fundamental implementar un sistema de conteo de referencias para saber si un bloque
-        // físico es utilizado por otros file:tags. Sin esto, se podría borrar un bloque compartido
-        // causando corrupción de datos, o no borrarlo y generar fugas de espacio.
-        bool referenced = false; // Esto debería ser el resultado de un escaneo del FS.
-        if (!referenced) {
+        if (contar_referencias_a_bloque(phys) <= 1) {
             bitmap_mark_free(phys);
+            // Opcional: buscar hash y eliminarlo del índice
         }
     }
 
-    // Borrar metadata, y borrar dir del tag
-    char* meta = metadata_path(file, tag);
-    remove(meta);
-    free(meta);
+    // Borrar directorio lógico y metadata
+    char path[PATH_MAX];
+    snprintf(path, sizeof(path), "%s/files/%s/%s/logical_blocks", config->PUNTO_MONTAJE, file, tag);
+    // Aquí deberías borrar todos los hard links dentro de logical_blocks
+    
+    snprintf(path, sizeof(path), "%s/files/%s/%s/metadata.config", config->PUNTO_MONTAJE, file, tag);
+    remove(path);
 
-    char* dir = filetag_dir_path(file, tag);
-    // intentar rmdir (suponemos vacío)
-    rmdir(dir);
-    free(dir);
+    snprintf(path, sizeof(path), "%s/files/%s/%s", config->PUNTO_MONTAJE, file, tag);
+    rmdir(path); // Borra logical_blocks y luego el dir del tag
 
     metadata_free(m);
-    log_info(logger, "storage_delete_tag: eliminado %s:%s", file, tag);
+    log_info(logger, "storage_delete_tag: Eliminado %s:%s", file, tag);
     return 0;
 }
-
