@@ -10,6 +10,7 @@
 #include <commons/log.h>
 #include <commons/string.h>
 #include <commons/config.h>
+#include <commons/collections/list.h>
 
 #include "../../utils/include/conexion.h"
 #include "../../utils/include/estructuras.h"
@@ -29,6 +30,8 @@ extern t_log* logger;
 
 config_worker* configuracion_worker(char* archivo_config);
 void destruir_config(config_worker* config);
+
+void destruir_paginas_modificadas(void* elemento);
 
 void ejecutar_ciclo_instruccion();
 

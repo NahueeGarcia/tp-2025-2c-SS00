@@ -241,6 +241,21 @@ char* generar_cadena_modificada(t_pagina* pagina, int direccion_base, char* cont
     return nuevo_contenido;
 }
 
+void agregar_paginas_modificadas(char* file, char* tag, t_list* pags_escritas){
+    // Inicializo la estructura
+    t_paginas_modificadas* modificadas = malloc(sizeof(t_paginas_modificadas));
+    if(modificadas == NULL) {
+        perror("malloc");
+        exit(EXIT_FAILURE);
+    }
+
+    modificadas->file = file;
+    modificadas->tag = tag;
+    modificadas->paginas_modificadas = pags_escritas;
+
+    list_add(paginas_modificadas, modificadas);
+}
+
 void worker_write(char* file, char* tag, char* direccion_base, char* contenido, long query_id, int socket){
     t_list* pags_necesarias = obtener_paginas_necesarias(direccion_base, string_length(contenido));
     t_list* pags_faltantes = cuento_con_pags_necesarias(file, tag, pags_necesarias);
@@ -295,6 +310,8 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
         t_pagina* pagina = obtener_pagina(tabla, (int)(long)list_get(pags_necesarias, j));
         char* cadena_modificada = generar_cadena_modificada(pagina, atoi(direccion_base), contenido, tamanio_pagina);
         sobrescribir_pagina(pagina, cadena_modificada);
+
+        agregar_paginas_modificadas(file, tag, pags_necesarias);
     }
 }
 
@@ -432,15 +449,21 @@ void worker_commit(char* file, char* tag, int socket){
     destruir_buffer(buffer);
 }
 
+void persistir_pagina(char* file, char* tag, int pagina, int socket_storage){
+    // TODO
+}
+
+// Cambiar flush
 void worker_flush(char* file, char* tag, int socket){
-    enviar_op_code(socket, OP_SOLICITAR_FLUSH);
+    for( int i = 0; i < list_size(paginas_modificadas); i++){
+        t_paginas_modificadas* pags_modificadas = list_get(paginas_modificadas, i);
+        for( int j = 0; j < list_size(pags_modificadas->paginas_modificadas); j++){
+            t_list* pags = pags_modificadas->paginas_modificadas;
+            int pagina = (int) (long) list_get(pags, j);
 
-    t_buffer* buffer = crear_buffer();
-    buffer_add_string(buffer, file);
-    buffer_add_string(buffer, tag);
-
-    enviar_buffer(socket, buffer);
-    destruir_buffer(buffer);
+            persistir_pagina(file, tag, pagina, socket);
+        }
+    }
 }
 
 void worker_delete(char* file, char* tag, int socket){
@@ -564,6 +587,9 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
         char* direccion_base = list_get(query_instruccion->parametros, 1);
         char* contenido = list_get(query_instruccion->parametros, 2);
 
+        // Retardo configurado
+        usleep(config->retardo_memoria * 1000);
+
         worker_write(file, tag, direccion_base, contenido, query_id, socket_storage);
 
         int direccion_fisica = obtener_direccion_fisica(atoi(direccion_base), file, tag);
@@ -590,9 +616,12 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
         char* tamanio_str = list_get(query_instruccion->parametros, 2);
         int tamanio = atoi(tamanio_str);
 
+        // Retardo configurado
+        usleep(config->retardo_memoria * 1000);
+
         char* datos_leidos = worker_read(file, tag, direccion_base, tamanio, query_id, socket_storage);
 
-        //envio datos al master
+        // Envio datos al master
         enviar_op_code(socket_master, OP_ENVIAR_DATOS_LEIDOS);
         t_buffer* buffer = crear_buffer();
         buffer_add_string(buffer, datos_leidos);
@@ -647,6 +676,9 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
         char* tag = NULL;
         separar_file_tag(parametro, &file, &tag);
 
+        // Implicito
+        worker_flush(file, tag, socket_storage);
+
         worker_commit(file, tag, socket_storage);
 
         // Liberar memoria después de usar
@@ -664,14 +696,6 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
         char* file = NULL;
         char* tag = NULL;
         separar_file_tag(parametro, &file, &tag);
-
-        // Verificar que anteriormente se ejecuto un COMMIT
-        // Posible solucion -> Guardar anterior instruccion en el contexto de ejecución
-        // t_instruccion anterior_instruccion_ejecutada = contexto->anterior_instruccion_ejecutada;
-        // if ( anterior_instruccion_ejecutada != COMMIT ){
-        //      ERROR
-        // }
-        // Verificar que anteriormente se realizo el desalojo de la Query del Worker (para todos los File:Tag eventualmente modificados)
 
         worker_flush(file, tag, socket_storage);
 

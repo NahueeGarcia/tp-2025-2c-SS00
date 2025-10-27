@@ -18,6 +18,8 @@ int socket_storage;
 
 int desalojo_query = 0;
 
+t_list* paginas_modificadas = NULL;
+
 int main(int argc, char* argv[]) {
 
     // Argumentos
@@ -25,7 +27,7 @@ int main(int argc, char* argv[]) {
         printf("Uso: %s [archivo_config] [id_worker] \n", argv[0]);
         return EXIT_FAILURE;
     }
-
+    
     char* archivo_config = argv[1];
     int id_worker = atoi(argv[2]);
 
@@ -34,6 +36,8 @@ int main(int argc, char* argv[]) {
 
     // Iniciamos logger
     t_log* logger = iniciar_logger("worker_logs.log", "WORKER_LOGGER", true, config->log_level);
+
+    paginas_modificadas = list_create();
 
     // Conexión al Master
     socket_master = crear_conexion(config->ip_master, config->puerto_master);
@@ -82,6 +86,7 @@ int main(int argc, char* argv[]) {
     close(socket_storage);
     destruir_config(config);
     log_destroy(logger);
+    list_destroy_and_destroy_elements(paginas_modificadas, destruir_paginas_modificadas);
 
     return 0;
 }
@@ -113,6 +118,14 @@ void destruir_config(config_worker* config){
     config_destroy(config->config);
     free(config);
 }
+
+void destruir_paginas_modificadas(void* elemento) {
+    t_paginas_modificadas* paginas = (t_paginas_modificadas*) elemento;
+    free(paginas->file);
+    free(paginas->tag);
+    list_destroy(paginas->paginas_modificadas);
+    free(paginas);
+} 
 
 void ejecutar_ciclo_instruccion(){
     while(true) {
@@ -160,6 +173,8 @@ void ejecutar_ciclo_instruccion(){
                 enviar_contexto_query(sol_query, pc, socket_master);
                 desalojo_query = 0; // Reseteamos la variable para la siguiente query CAMBIAR LUEGO DE LO QUE LO IMPLEMENTE MASTER
 
+                list_clean_and_destroy_elements(paginas_modificadas, destruir_paginas_modificadas);
+
                 // Log Obligatorio
                 log_info(logger, "## Query <%i>: Desalojada por pedido del Master", sol_query->query_id);
                 break;
@@ -167,7 +182,6 @@ void ejecutar_ciclo_instruccion(){
         }
 
         destruir_solicitud_query(sol_query);
-
        
     }
 

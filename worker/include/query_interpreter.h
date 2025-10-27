@@ -6,6 +6,8 @@
 #include "../../utils/include/serializacion.h"
 #include "memoria_interna.h"
 
+#include <unistd.h>
+
 extern config_worker* config;
 extern t_log* logger;
 
@@ -46,6 +48,16 @@ typedef struct {
     t_list* instrucciones;  // lista de t_query_instruccion*
 } t_query;
 
+// Estructura para realizar flush
+typedef struct {
+    char* file;
+    char* tag;
+    t_list* paginas_modificadas;  // lista de páginas que fueron escritas
+} t_paginas_modificadas;
+
+// Lista de t_paginas_modificadas
+extern t_list* paginas_modificadas;
+
 t_instruccion string_a_instruccion(char* instr_str);
 char* instruccion_a_string(t_instruccion instruccion);
 t_query_instruccion* parse_line(char* linea);
@@ -60,13 +72,18 @@ void worker_truncate(char* file, char* tag, int tamanio, int socket);
 t_list* obtener_paginas_necesarias(char* direccion_base, int tamanio);
 t_list* recibir_paginas_storage(int socket, t_list* pags_faltantes, char* file, char* tag);
 char* generar_cadena_modificada(t_pagina* pagina, int direccion_base, char* contenido, int tamanio_pagina);
+
+void agregar_paginas_modificadas(char* file, char* tag, t_list* paginas_modificadas);
 void worker_write(char* file, char* tag, char* direccion_base, char* contenido, long query_id, int socket);
 
 char* obtener_cadena_leida(t_list* lista_paginas, int direccion_base, int tamanio);
 char* worker_read(char* file, char* tag, char* direccion_base, int tamanio, long query_id, int socket);
 void worker_tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino, int socket);
 void worker_commit(char* file, char* tag, int socket);
+
+void persistir_pagina(char* file, char* tag, int pagina, int socket_storage);
 void worker_flush(char* file, char* tag, int socket);
+
 void worker_delete(char* file, char* tag, int socket);
 void worker_end(int socket, int query_id);
 
