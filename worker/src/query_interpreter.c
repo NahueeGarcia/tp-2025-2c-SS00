@@ -450,7 +450,32 @@ void worker_commit(char* file, char* tag, int socket){
 }
 
 void persistir_pagina(char* file, char* tag, int pagina, int socket_storage){
-    // TODO
+
+    t_tabla_paginas* tabla_pag = obtener_tabla_paginas(mem_interna, file, tag);
+    t_pagina* pag = obtener_pagina(tabla_pag, pagina);
+
+    char* cadena_leida = malloc(tamanio_pagina + 1);
+
+    for (int j = 0; j < tamanio_pagina; j++){
+        cadena_leida[j] = ((char*)pagina->contenido)[j];
+    }
+
+    cadena_leida[tamanio_pagina] = '\0';
+
+    enviar_op_code(socket_storage, OP_PERSISTIR_PAGINA);
+
+    t_buffer* buffer = crear_buffer();
+    buffer_add_string(buffer, file);
+    buffer_add_string(buffer, tag);
+    buffer_add_uint32(buffer, pagina);
+    buffer_add_string(buffer, cadena_leida);
+
+    enviar_buffer(socket_storage, buffer);
+
+    pag->bit_modificado = 0;
+
+    destruir_buffer(buffer);
+    free(cadena_leida);
 }
 
 // Cambiar flush
