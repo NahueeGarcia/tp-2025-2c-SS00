@@ -30,6 +30,8 @@
 #include "../../utils/include/paquete.h"
 #include "../../utils/include/obtener_valores_config.h"
 #include "../../utils/include/estructuras.h"
+#include "../../utils/include/serializacion.h"
+
 
 #define OP_HANDSHAKE_WORKER 5
 #define OP_ENVIAR_QUERY 100   // Worker -> Master (solicita query)

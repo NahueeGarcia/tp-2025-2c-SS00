@@ -134,7 +134,7 @@ void cancelar_queries_por_qc_socket(int socket_qc) {
         marcar_cancelada(victima->ejecutando->id);
         int op = OP_DESALOJAR;
         //enviar_op_code();
-        enviar_mensaje(op, victima->socket); // tu wrapper commons (o send())
+        enviar_op_code(victima->socket, op); 
         log_info(logger, "## Se solicita desalojo de la Query %d por desconexión del Query Control.",
                  victima->ejecutando->id);
     }
@@ -192,7 +192,7 @@ void* atender_cliente(void* argumento){
 
 
     //HADCHAKE QUERY CONTROL 
-    else if (tipo_cliente == OP_EJECUTAR_QUERY) { 
+    else if (op_code == OP_EJECUTAR_QUERY) { 
         t_buffer* buffer = recibir_buffer(socket_cliente);
         if (!buffer) {
             log_error(logger, "Error recibiendo buffer del Query Control (socket %d)", socket_cliente);
@@ -533,7 +533,7 @@ void* worker_listener(void* arg){
 void enviar_desalojo(Trabajador* w, Consulta* nueva_consulta) {
     if (!w || !w->ejecutando) return;
     int op = OP_DESALOJAR;
-    enviar_mensaje(op, w->socket);  // usa tu wrapper de commons o send()
+    enviar_op_code(w->socket, op);  // usa tu wrapper de commons o send()
     log_info(logger,
              "## Se desaloja la Query %d (prioridad %d) para ejecutar la Query %d (prioridad %d) en el Worker %d",
              w->ejecutando->id,
