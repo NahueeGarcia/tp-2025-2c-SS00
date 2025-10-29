@@ -99,4 +99,7 @@ void qc_notificar_fin_ok(Consulta* c);
 void qc_notificar_fin_error(Consulta* c);
 
 void cancelar_queries_por_qc_socket(int socket_qc); // READY -> EXIT, EXEC -> desalojo y EXIT
+
+// Desalojo
+void enviar_desalojo(Trabajador* w, Consulta* nueva_consulta);
 #endif
