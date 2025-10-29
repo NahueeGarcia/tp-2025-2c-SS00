@@ -146,22 +146,25 @@ void* atender_cliente(void* argumento){
     int socket_cliente = *(int*)argumento;
     free(argumento);
 
-    int tipo_cliente;
-    if (recv_all(socket_cliente, &tipo_cliente, sizeof(int)) < 0) {
-        log_error(logger, "Error recibiendo handshake del cliente (socket %d)", socket_cliente);
+    t_op_code op_code;
+    if (recv_all(socket_cliente, &op_code,  sizeof(t_op_code)) < 0) {
+        log_error(logger, "Error recibiendo op_code inicial (socket %d)", socket_cliente);
         close(socket_cliente);
         return NULL;
     }
 
     //HANDSHAKE WORKER 
-    if (tipo_cliente == HANDSHAKE_WORKER) { // 1 = Worker   
-        int worker_id;
-        if(recv_all(socket_cliente, &worker_id, sizeof(int))<0){
-            log_error(logger, "Error recibiendo ID del Worker (socket %d)", socket_cliente);
+    if (op_code == OP_HANDSHAKE_WORKER) {    
+        t_buffer* buffer = recibir_buffer(socket_cliente);
+        if (!buffer) {
+            log_error(logger, "Error recibiendo buffer del Worker (socket %d)", socket_cliente);
             close(socket_cliente);
             return NULL;
         }
         
+        uint32_t worker_id = buffer_read_uint32(buffer);
+        destruir_buffer(buffer);
+
         pthread_mutex_lock(&mutex_trabajadores);
         Trabajador* trabajador = malloc(sizeof(Trabajador));
         trabajador->socket = socket_cliente;
@@ -172,8 +175,8 @@ void* atender_cliente(void* argumento){
         int total = list_size(lista_trabajadores);
         pthread_mutex_unlock(&mutex_trabajadores);
 
-        log_info(logger, "## Se conecta un Worker (socket %d) - Total: %d",
-                 socket_cliente, total);
+        log_info(logger, "## Se conecta un Worker (socket %d) - Cantidad total de Workers: %d",
+                 worker_id, total);
 
         pthread_t hilo_listener;
         pthread_create(&hilo_listener, NULL, worker_listener, trabajador);
@@ -189,39 +192,30 @@ void* atender_cliente(void* argumento){
 
 
     //HADCHAKE QUERY CONTROL 
-    else if (tipo_cliente == HANDSHAKE_QUERY_CONTROL) { // 2 = Query Control
-        t_op_code op_code;
-        if (recv_all(socket_cliente, &op_code, sizeof(t_op_code)) < 0) {
-            log_error(logger, "Error recibiendo op_code del Query Control (socket %d)", socket_cliente);
+    else if (tipo_cliente == OP_EJECUTAR_QUERY) { 
+        t_buffer* buffer = recibir_buffer(socket_cliente);
+        if (!buffer) {
+            log_error(logger, "Error recibiendo buffer del Query Control (socket %d)", socket_cliente);
             close(socket_cliente);
             return NULL;
         }
 
-        if (op_code != OP_EJECUTAR_QUERY) {
-            log_warning(logger, "Query Control (socket %d) envió op_code inesperado %d",
-                        socket_cliente, op_code);
-            close(socket_cliente);
-            return NULL;
-        } 
-        
-        qc_msg_t msg;
-        if (recv_all(socket_cliente, &msg, sizeof(msg)) < 0) {
-            log_error(logger, "Error recibiendo datos de Query Control (socket %d)", socket_cliente);
-            close(socket_cliente);
-            return NULL;
-        }
+        char* archivo_query = buffer_read_string(buffer);
+        uint32_t prioridad = buffer_read_uint32(buffer);
+        destruir_buffer(buffer);
 
         Consulta* consulta = malloc(sizeof(Consulta));
         pthread_mutex_lock(&mutex_id_consulta);
         consulta->id = proximo_id_consulta++;
         pthread_mutex_unlock(&mutex_id_consulta);
 
-        consulta->prioridad = (int)msg.prioridad;
+        consulta->prioridad = (int)prioridad;
         consulta->estado = READY;
         consulta->program_counter = 0;
-        strncpy(consulta->descripcion, msg.path, sizeof(consulta->descripcion) - 1);
+        strncpy(consulta->descripcion, archivo_query, sizeof(consulta->descripcion) - 1);
         consulta->descripcion[sizeof(consulta->descripcion) - 1] = '\0';
         consulta->socket_qc = socket_cliente;
+        free(archivo_query);
 
         pthread_mutex_lock(&mutex_cola);
         if (strcmp(config->algoritmo_planificacion, "PRIORIDADES") == 0)
@@ -246,7 +240,7 @@ void* atender_cliente(void* argumento){
     
     //cliente desconocido 
     else {
-        log_warning(logger, "Cliente desconocido (socket %d) - Handshake: %d", socket_cliente, tipo_cliente);
+        log_warning(logger, "Cliente desconocido (socket %d) - Handshake: %d", socket_cliente, op_code);
         close(socket_cliente);
         return NULL;
     }
@@ -419,22 +413,19 @@ void asignar_a_worker(Trabajador* w, Consulta* c){
     w->libre = false;
     c->estado = EXEC;
 
-    //armo buffer
-    uint32_t id = c->id;
-    uint32_t prio = c->prioridad;
-    uint32_t path_len = strlen(c->descripcion) + 1; 
+    // Armo y envío buffer con los datos de la query
+    enviar_op_code(w->socket, OP_EJECUTAR_QUERY);
 
-    // Enviamos el código de operación primero
-    t_op_code op = OP_EJECUTAR_QUERY;
-    send(w->socket, &op, sizeof(t_op_code), MSG_NOSIGNAL);
-
-    send(w->socket, &id, sizeof(uint32_t), MSG_NOSIGNAL);
-    send(w->socket, &prio, sizeof(uint32_t), MSG_NOSIGNAL);
-    send(w->socket, c->descripcion, path_len, MSG_NOSIGNAL);
+    t_buffer* buffer = crear_buffer();
+    buffer_add_string(buffer, c->descripcion);             // path del script
+    buffer_add_uint32(buffer, (uint32_t)c->program_counter); // PC (0 al inicio)
+    buffer_add_uint32(buffer, (uint32_t)c->id);              // ID de la query
+    enviar_buffer(w->socket, buffer);
+    destruir_buffer(buffer);
 
 
     log_info(logger, "## Se envía la Query %d ('%s', prioridad %d) al Worker %d",
-             c->id, c->descripcion,c->prioridad, w->socket);
+             c->id, c->descripcion,c->prioridad, w->worker_id);
 }
 
 void qc_notificar_fin_ok(Consulta* c) {
@@ -482,11 +473,18 @@ void* worker_listener(void* arg){
         }
         //worker responde a desalojo y devuelve contexto
         else if (op_code == OP_DESALOJO_OK) {
-            uint32_t id_u32, pc_u32;
-            recv(w->socket, &id_u32, sizeof(uint32_t), MSG_WAITALL);
-            recv(w->socket, &pc_u32, sizeof(uint32_t), MSG_WAITALL);
-            int id = (int)id_u32;
-            int pc = (int)pc_u32;
+            
+            t_buffer* buffer = recibir_buffer(w->socket);
+            if (!buffer) {
+                log_error(logger, "Error recibiendo buffer de desalojo del Worker %d", w->worker_id);
+                continue;
+            }
+
+            uint32_t id = buffer_read_uint32(buffer);
+            uint32_t pc = buffer_read_uint32(buffer);
+            destruir_buffer(buffer);
+
+
             if (w->ejecutando && w->ejecutando->id == (int)id) {
                 w->ejecutando->program_counter = pc;
 
