@@ -47,11 +47,6 @@
 #define DESCRIPCION_MAX QC_PATH_MAX
 
 typedef struct {
-    uint32_t size;
-    void* stream;
-} t_buffer;
-
-typedef struct {
     uint32_t prioridad;           // host order (x86)
     char     path[QC_PATH_MAX];   // null-terminated
 } qc_msg_t;
