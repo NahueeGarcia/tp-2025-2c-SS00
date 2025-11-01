@@ -457,7 +457,7 @@ void persistir_pagina(char* file, char* tag, int pagina, int socket_storage){
     char* cadena_leida = malloc(tamanio_pagina + 1);
 
     for (int j = 0; j < tamanio_pagina; j++){
-        cadena_leida[j] = ((char*)pagina->contenido)[j];
+        cadena_leida[j] = ((char*)pag->contenido)[j];
     }
 
     cadena_leida[tamanio_pagina] = '\0';
