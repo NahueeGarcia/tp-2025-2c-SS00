@@ -66,7 +66,7 @@ int main(int argc, char* argv[]) {
     return 0;
 }
 
-
+// Consultar en un issue de SO si se puede agregar parametros (como BLOCK_SIZE)
 config_storage* configuracion_storage(char* archivo_config){
     config_storage* config = malloc(sizeof(config_storage));
     if (config == NULL) {
