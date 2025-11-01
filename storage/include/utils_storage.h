@@ -33,7 +33,7 @@ typedef struct {
 } metadata_t;
 
 // --- Constantes del FS (Pueden ir en un archivo de configuración FS) ---
-extern const char* FILES_DIR;
+extern const char* FILES_DIR;   // No trae los valores, averiguar el porque
 extern const char* BLOCKS_DIR;
 extern const char* BITMAP_FILE;
 extern const char* BLOCKS_INDEX_FILE;

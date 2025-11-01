@@ -14,7 +14,7 @@ static int contar_referencias_a_bloque(uint32_t bloque_fisico) {
 
     int count = 0;
     char files_path[PATH_MAX];
-    snprintf(files_path, sizeof(files_path), "%s/files", config->PUNTO_MONTAJE);
+    snprintf(files_path, sizeof(files_path), "%s/files", config->punto_montaje);
 
     DIR* d_files = opendir(files_path);
     if (!d_files) return 0;
@@ -67,7 +67,7 @@ static char* calcular_hash_md5(const char* data, uint32_t len) {
  */
 static bool buscar_hash_en_indice(const char* hash, uint32_t* bloque_fisico) {
     char index_path[PATH_MAX];
-    snprintf(index_path, sizeof(index_path), "%s/blocks_hash_index.config", config->PUNTO_MONTAJE);
+    snprintf(index_path, sizeof(index_path), "%s/blocks_hash_index.config", config->punto_montaje);
     
     t_config* index_cfg = config_create(index_path);
     if (!index_cfg) return false;
@@ -89,13 +89,12 @@ static bool buscar_hash_en_indice(const char* hash, uint32_t* bloque_fisico) {
  */
 static void agregar_hash_a_indice(const char* hash, uint32_t bloque_fisico) {
     char index_path[PATH_MAX];
-    snprintf(index_path, sizeof(index_path), "%s/blocks_hash_index.config", config->PUNTO_MONTAJE);
+    snprintf(index_path, sizeof(index_path), "%s/blocks_hash_index.config", config->punto_montaje);
     
     // t_config no permite añadir, así que lo hacemos manual.
     FILE* f = fopen(index_path, "a");
     if (f) {
-        fprintf(f, "%s=block%04u
-", hash, bloque_fisico);
+                fprintf(f, "%s=block%04u\n", hash, bloque_fisico);
         fclose(f);
     }
 }
@@ -106,9 +105,9 @@ static void agregar_hash_a_indice(const char* hash, uint32_t bloque_fisico) {
  */
 static void eliminar_hash_de_indice(const char* hash_a_eliminar) {
     char index_path[PATH_MAX];
-    snprintf(index_path, sizeof(index_path), "%s/blocks_hash_index.config", config->PUNTO_MONTAJE);
+    snprintf(index_path, sizeof(index_path), "%s/blocks_hash_index.config", config->punto_montaje);
     char temp_path[PATH_MAX];
-    snprintf(temp_path, sizeof(temp_path), "%s/blocks_hash_index.tmp", config->PUNTO_MONTAJE);
+    snprintf(temp_path, sizeof(temp_path), "%s/blocks_hash_index.tmp", config->punto_montaje);
 
     FILE* f_in = fopen(index_path, "r");
     FILE* f_out = fopen(temp_path, "w");
@@ -134,11 +133,11 @@ static void eliminar_hash_de_indice(const char* hash_a_eliminar) {
 }
 
 
-// --- Operaciones Principales (Implementación Mejorada) ---
+// --- Operaciones Principales ---
 
 int storage_create(char* file, char* tag, uint32_t tamanio) {
     char dir_path[PATH_MAX];
-    snprintf(dir_path, sizeof(dir_path), "%s/files/%s/%s", config->PUNTO_MONTAJE, file, tag);
+    snprintf(dir_path, sizeof(dir_path), "%s/files/%s/%s", config->punto_montaje, file, tag);
     
     if (ensure_dirs_recursive(dir_path, 0777) == -1) {
         log_error(logger, "storage_create: No se pudo crear el directorio %s: %s", dir_path, strerror(errno));
@@ -157,9 +156,9 @@ int storage_create(char* file, char* tag, uint32_t tamanio) {
 }
 
 int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
-    if (nuevo_tamanio % config->BLOCK_SIZE != 0) {
-        log_error(logger, "storage_truncate: El nuevo tamaño %u no es múltiplo de BLOCK_SIZE %u", nuevo_tamanio, config->BLOCK_SIZE);
-        return -1;
+    if (nuevo_tamanio % 4096 != 0) { // Aca hay que hacer un BLOCK_SIZE dinamico (de momento lo hardcodeo con 4096)
+        log_error(logger, "storage_truncate: El nuevo tamaño %u no es múltiplo de BLOCK_SIZE %u", nuevo_tamanio, 4096);  // Aca hay que hacer un BLOCK_SIZE dinamico (de momento lo hardcodeo con 4096)
+        return -1; 
     }
 
     metadata_t* m = metadata_load(file, tag);
@@ -169,7 +168,7 @@ int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
     }
 
     uint32_t old_blocks_qty = m->bloques_count;
-    uint32_t new_blocks_qty = nuevo_tamanio / config->BLOCK_SIZE;
+    uint32_t new_blocks_qty = nuevo_tamanio / 4096;  // Aca hay que hacer un BLOCK_SIZE dinamico (de momento lo hardcodeo con 4096)
 
     if (new_blocks_qty > old_blocks_qty) { // Agrandar
         m->bloques = realloc(m->bloques, sizeof(uint32_t) * new_blocks_qty);
@@ -204,7 +203,7 @@ int storage_tag(char* file_origen, char* tag_origen, char* file_destino, char* t
 
     // Crear directorio destino
     char dir_path_destino[PATH_MAX];
-    snprintf(dir_path_destino, sizeof(dir_path_destino), "%s/files/%s/%s/logical_blocks", config->PUNTO_MONTAJE, file_destino, tag_destino);
+    snprintf(dir_path_destino, sizeof(dir_path_destino), "%s/files/%s/%s/logical_blocks", config->punto_montaje, file_destino, tag_destino);
     if (ensure_dirs_recursive(dir_path_destino, 0777) == -1) {
         log_error(logger, "storage_tag: No se pudo crear el directorio destino %s", dir_path_destino);
         metadata_free(meta_origen);
@@ -215,7 +214,7 @@ int storage_tag(char* file_origen, char* tag_origen, char* file_destino, char* t
     for (uint32_t i = 0; i < meta_origen->bloques_count; i++) {
         char physical_path[PATH_MAX];
         char logical_path[PATH_MAX];
-        snprintf(physical_path, sizeof(physical_path), "%s/physical_blocks/block%04u.dat", config->PUNTO_MONTAJE, meta_origen->bloques[i]);
+        snprintf(physical_path, sizeof(physical_path), "%s/physical_blocks/block%04u.dat", config->punto_montaje, meta_origen->bloques[i]);
         snprintf(logical_path, sizeof(logical_path), "%s/%06u.dat", dir_path_destino, i);
         
         unlink(logical_path); // Por si existía
@@ -366,13 +365,13 @@ int storage_delete_tag(char* file, char* tag) {
 
     // Borrar directorio lógico y metadata
     char path[PATH_MAX];
-    snprintf(path, sizeof(path), "%s/files/%s/%s/logical_blocks", config->PUNTO_MONTAJE, file, tag);
+    snprintf(path, sizeof(path), "%s/files/%s/%s/logical_blocks", config->punto_montaje, file, tag);
     // Aquí deberías borrar todos los hard links dentro de logical_blocks
     
-    snprintf(path, sizeof(path), "%s/files/%s/%s/metadata.config", config->PUNTO_MONTAJE, file, tag);
+    snprintf(path, sizeof(path), "%s/files/%s/%s/metadata.config", config->punto_montaje, file, tag);
     remove(path);
 
-    snprintf(path, sizeof(path), "%s/files/%s/%s", config->PUNTO_MONTAJE, file, tag);
+    snprintf(path, sizeof(path), "%s/files/%s/%s", config->punto_montaje, file, tag);
     rmdir(path); // Borra logical_blocks y luego el dir del tag
 
     metadata_free(m);

@@ -1,4 +1,7 @@
 #include "../include/atender_cliente.h"
+#include "../../utils/include/paquete.h"
+#include "../../utils/include/serializacion.h"
+
 
 // Asumimos que estos op_codes existen en el enum compartido para notificar al worker.
 // Se deberían añadir en utils/include/operacion.h
@@ -99,13 +102,13 @@ void* atender_cliente(void* arg) {
             }
             case OP_ENVIAR_PAGINA: { // WRITE
                 aplicar_retardo_operacion();
-                aplicar_retardo_acceso_bloque();
+                aplicar_retardo_acceso_bloque(1);
 
                 char* file = buffer_read_string(buffer);
                 char* tag = buffer_read_string(buffer);
                 uint32_t bloque_logico = buffer_read_uint32(buffer);
                 uint32_t longitud = 0;
-                char* contenido = buffer_read_bytes(buffer, &longitud);
+                char* contenido = buffer_read_bytes(buffer, &longitud);  // <---------- Aca esta la funcion que no esta creada
 
                 log_info(logger, "[Query %u] WRITE: File=%s, Tag=%s, Bloque Lógico=%u, Longitud=%u", query_id, file, tag, bloque_logico, longitud);
 
@@ -123,7 +126,7 @@ void* atender_cliente(void* arg) {
             }
             case OP_SOLICITAR_PAGINA: { // READ
                 aplicar_retardo_operacion();
-                aplicar_retardo_acceso_bloque();
+                aplicar_retardo_acceso_bloque(1);
 
                 char* file = buffer_read_string(buffer);
                 char* tag = buffer_read_string(buffer);
@@ -136,12 +139,12 @@ void* atender_cliente(void* arg) {
 
                 t_buffer* respuesta = crear_buffer();
                 if (datos != NULL) {
-                    buffer_add_op_code(respuesta, OP_STORAGE_OK);
-                    buffer_add_bytes(respuesta, datos, out_longitud);
+                    buffer_add_op_code(respuesta, OP_STORAGE_OK);   // <---------- Aca esta la funcion que no esta creada
+                    buffer_add_bytes(respuesta, datos, out_longitud);  // <---------- Aca esta la funcion que no esta creada
                     log_info(logger, "##%u - Bloque Lógico Leído %s:%s - Número de Bloque: %u", query_id, file, tag, bloque_logico);
                     free(datos);
                 } else {
-                    buffer_add_op_code(respuesta, OP_STORAGE_ERROR);
+                    buffer_add_op_code(respuesta, OP_STORAGE_ERROR);   // <---------- Aca esta la funcion que no esta creada
                 }
                 enviar_buffer(socket_cliente, respuesta);
                 destruir_buffer(respuesta);
@@ -231,7 +234,7 @@ void* atender_cliente(void* arg) {
  */
 void enviar_respuesta_simple(int socket, t_op_code op_code) {
     t_buffer* respuesta = crear_buffer();
-    buffer_add_op_code(respuesta, op_code);
+    buffer_add_op_code(respuesta, op_code);   // <---------- Aca esta la funcion que no esta creada
     enviar_buffer(socket, respuesta);
     destruir_buffer(respuesta);
 }
