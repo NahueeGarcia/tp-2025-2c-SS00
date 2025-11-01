@@ -1,5 +1,6 @@
 #include "../include/utils_storage.h"
 
+// ---------- Constantes ---------- (Ver si esta bien tenerlo aca)
 const char* FILES_DIR = "/Files";
 const char* BLOCKS_DIR = "/Blocks";
 const char* BITMAP_FILE = "/Bitmap/bitmap.bin";
