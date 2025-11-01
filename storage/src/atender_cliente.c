@@ -108,8 +108,8 @@ void* atender_cliente(void* arg) {
                 char* tag = buffer_read_string(buffer);
                 uint32_t bloque_logico = buffer_read_uint32(buffer);
                 uint32_t longitud = 0;
-                char* contenido = buffer_read_bytes(buffer, &longitud);  // <---------- Aca esta la funcion que no esta creada
-
+                // char* contenido = buffer_read_bytes(buffer, &longitud);  // <---------- Aca esta la funcion que no esta creada
+                char* contenido = "b"; // Borrar esto
                 log_info(logger, "[Query %u] WRITE: File=%s, Tag=%s, Bloque Lógico=%u, Longitud=%u", query_id, file, tag, bloque_logico, longitud);
 
                 int resultado = storage_write_block(file, tag, bloque_logico, contenido, longitud);
@@ -139,12 +139,13 @@ void* atender_cliente(void* arg) {
 
                 t_buffer* respuesta = crear_buffer();
                 if (datos != NULL) {
-                    buffer_add_op_code(respuesta, OP_STORAGE_OK);   // <---------- Aca esta la funcion que no esta creada
-                    buffer_add_bytes(respuesta, datos, out_longitud);  // <---------- Aca esta la funcion que no esta creada
+                    //buffer_add_op_code(respuesta, OP_STORAGE_OK);   // <---------- Aca esta la funcion que no esta creada (implementar mas adelante con buffer_add_string)
+                    //buffer_add_bytes(respuesta, datos, out_longitud);  // <---------- Aca esta la funcion que no esta creada (implementar mas adelante con buffer_add_int)
                     log_info(logger, "##%u - Bloque Lógico Leído %s:%s - Número de Bloque: %u", query_id, file, tag, bloque_logico);
                     free(datos);
                 } else {
-                    buffer_add_op_code(respuesta, OP_STORAGE_ERROR);   // <---------- Aca esta la funcion que no esta creada
+                    // buffer_add_op_code(respuesta, OP_STORAGE_ERROR);   // <---------- Aca esta la funcion que no esta creada
+                    printf("Borrar este comentario"); // Hay que borrar esto
                 }
                 enviar_buffer(socket_cliente, respuesta);
                 destruir_buffer(respuesta);
@@ -234,7 +235,7 @@ void* atender_cliente(void* arg) {
  */
 void enviar_respuesta_simple(int socket, t_op_code op_code) {
     t_buffer* respuesta = crear_buffer();
-    buffer_add_op_code(respuesta, op_code);   // <---------- Aca esta la funcion que no esta creada
+    // buffer_add_op_code(respuesta, op_code);   // <---------- Aca esta la funcion que no esta creada
     enviar_buffer(socket, respuesta);
     destruir_buffer(respuesta);
 }

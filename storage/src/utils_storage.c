@@ -1,5 +1,10 @@
 #include "../include/utils_storage.h"
 
+const char* FILES_DIR = "/Files";
+const char* BLOCKS_DIR = "/Blocks";
+const char* BITMAP_FILE = "/Bitmap/bitmap.bin";
+const char* BLOCKS_INDEX_FILE = "/blocks_hash_index.config";
+
 // ---------- Rutas Helpers ----------
 
 // Helper: une dos partes de ruta. Ejemplo: path_join("/home/juan", "/archivos") → "/home/juan/archivos"
