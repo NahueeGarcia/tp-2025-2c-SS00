@@ -1,4 +1,13 @@
 #include "../include/atender_cliente.h"
+#include "../../utils/include/paquete.h"
+#include "../../utils/include/serializacion.h"
+
+
+// Asumimos que estos op_codes existen en el enum compartido para notificar al worker.
+// Se deberían añadir en utils/include/operacion.h
+#define OP_STORAGE_OK 100
+#define OP_STORAGE_ERROR 101
+
 #ifndef MSG_NOSIGNAL
 #define MSG_NOSIGNAL 0
 #endif
@@ -6,21 +15,23 @@
 static int g_cantidad_workers = 0;
 static pthread_mutex_t g_mutex_workers = PTHREAD_MUTEX_INITIALIZER;
 
+// Prototipo de la función para enviar una respuesta simple (éxito/error)
+void enviar_respuesta_simple(int socket, t_op_code op_code);    // Esto hay que programarlo o ver la funcion enviar_mensaje
+
 void* atender_cliente(void* arg) {
 
     int socket_cliente = *(int*)arg;
     free(arg);
 
-    int tamanio_pagina = 4096; // Pasar el DEFAULT_BLOCK_SIZE (obtenerlo de forma dinamica)
+    // El tamaño de bloque ahora se obtiene de la configuración global
+    //int block_size = config->BLOCK_SIZE;  // Esto hay que programarlo para que lo obtenga dinamicamente (no sirve de momento)
+    int block_size = 4096;
     int id_worker;
 
     // Handshake con el cliente (worker)
-    if (enviar_tamanio_pagina(socket_cliente, tamanio_pagina, &id_worker) != 0) {
+    if (enviar_tamanio_pagina(socket_cliente, block_size, &id_worker) != 0) {
         log_error(logger, "Handshake fallido con un cliente. Cerrando conexión.");
         close(socket_cliente);
-        pthread_mutex_lock(&g_mutex_workers);
-        g_cantidad_workers--;
-        pthread_mutex_unlock(&g_mutex_workers);
         return NULL;
     }
 
@@ -28,194 +39,186 @@ void* atender_cliente(void* arg) {
     int cant_actual = ++g_cantidad_workers;
     pthread_mutex_unlock(&g_mutex_workers);
 
-    log_info(logger, "Handshake exitoso.");
+    log_info(logger, "Handshake exitoso con Worker %d.", id_worker);
     log_info(logger, "##Se conecta Worker %d - Total workers: %d", id_worker, cant_actual);
 
     while (1) {
-        // Recibo la instrucción (enum) enviada por el worker
         t_op_code instruccion;
         size_t bytes = recv(socket_cliente, &instruccion, sizeof(t_op_code), MSG_WAITALL);
         if (bytes <= 0) {
-            log_warning(logger, "Cliente desconectado");
+            log_warning(logger, "Worker %d desconectado.", id_worker);
             break;
         }
         
-        // Procesar según la instrucción recibida
+        t_buffer* buffer = recibir_buffer(socket_cliente);
+        if (buffer == NULL) {
+            log_warning(logger, "Fallo al recibir buffer del Worker %d.", id_worker);
+            continue;
+        }
+
+        // El QUERY_ID ahora se recibe en cada operación.
+        uint32_t query_id = buffer_read_uint32(buffer);   // <------ Esto me lo deberia mandar el worker en cada operacion (creo)
+
         switch (instruccion) {
-            // En cada caso minimo enviar un ok si salio todo bien o un error si fallo algo
-
-            // Tengo que obtener el QUERY_ID para los logs obligatorios, pero no se como obtenerlo
-            // Lo ideal seria que el worker me lo envie junto con la instruccion, pero no se si estaria bien
-
             case OP_SOLICITAR_CREATE: {
                 aplicar_retardo_operacion();
 
-                t_buffer* buffer_create = recibir_buffer(socket_cliente);
-                char* file_create = buffer_read_string(buffer_create);
-                char* tag_create = buffer_read_string(buffer_create);
-                uint32_t tamanio_create = buffer_read_uint32(buffer_create);
+                char* file = buffer_read_string(buffer);
+                char* tag = buffer_read_string(buffer);
+                uint32_t tamanio = buffer_read_uint32(buffer); // Se lee pero storage_create lo ignora
 
-                log_info(logger, "CREATE recibido: file=%s, tag=%s, tamanio=%u", file_create, tag_create, tamanio_create);
+                log_info(logger, "[Query %u] CREATE: File=%s, Tag=%s", query_id, file, tag);
 
-                storage_create(file_create, tag_create, tamanio_create);
+                int resultado = storage_create(file, tag, tamanio);
+                enviar_respuesta_simple(socket_cliente, resultado == 0 ? OP_STORAGE_OK : OP_STORAGE_ERROR);
 
-                free(file_create);
-                free(tag_create);
-                destruir_buffer(buffer_create);
+                if(resultado == 0) {
+                    log_info(logger, "##%u - File Creado %s:%s", query_id, file, tag);
+                }
 
-                log_info(logger, "##<QUERY_ID> - File Creado <NOMBRE_FILE>:<TAG>");
-
+                free(file);
+                free(tag);
                 break;
             }
             case OP_SOLICITAR_TRUNCATE: {
                 aplicar_retardo_operacion();
 
-                t_buffer* buffer_truncate = recibir_buffer(socket_cliente);
-                char* file_truncate = buffer_read_string(buffer_truncate);
-                char* tag_truncate = buffer_read_string(buffer_truncate);
-                uint32_t tamanio_truncate = buffer_read_uint32(buffer_truncate);
+                char* file = buffer_read_string(buffer);
+                char* tag = buffer_read_string(buffer);
+                uint32_t nuevo_tamanio = buffer_read_uint32(buffer);
 
-                log_info(logger, "TRUNCATE recibido: file=%s, tag=%s, tamanio=%u", file_truncate, tag_truncate, tamanio_truncate);
+                log_info(logger, "[Query %u] TRUNCATE: File=%s, Tag=%s, Tamaño=%u", query_id, file, tag, nuevo_tamanio);
 
-                storage_truncate(file_truncate, tag_truncate, tamanio_truncate);
+                int resultado = storage_truncate(file, tag, nuevo_tamanio);
+                enviar_respuesta_simple(socket_cliente, resultado == 0 ? OP_STORAGE_OK : OP_STORAGE_ERROR);
 
-                free(file_truncate);
-                free(tag_truncate);
-                destruir_buffer(buffer_truncate);
+                if(resultado == 0) {
+                    log_info(logger, "##%u - File Truncado %s:%s - Tamaño: %u", query_id, file, tag, nuevo_tamanio);
+                }
 
-                log_info(logger, "##<QUERY_ID> - File Truncado <NOMBRE_FILE>:<TAG> - Tamaño: <TAMAÑO>");
-
+                free(file);
+                free(tag);
                 break;
             }
-            case OP_ENVIAR_PAGINA: { // Asumo que OP_ENVIAR_PAGINA es el caso para WRITE
+            case OP_ENVIAR_PAGINA: { // WRITE
                 aplicar_retardo_operacion();
+                aplicar_retardo_acceso_bloque(1);
 
-                t_buffer* buffer_write = recibir_buffer(socket_cliente);
-                char* file_write = buffer_read_string(buffer_write);
-                char* tag_write = buffer_read_string(buffer_write);
-                uint32_t bloque_logico_write = buffer_read_uint32(buffer_write);
-                char* contenido_write = buffer_read_string(buffer_write);
-                uint32_t longitud_write = buffer_read_uint32(buffer_write);
+                char* file = buffer_read_string(buffer);
+                char* tag = buffer_read_string(buffer);
+                uint32_t bloque_logico = buffer_read_uint32(buffer);
+                uint32_t longitud = 0;
+                // char* contenido = buffer_read_bytes(buffer, &longitud);  // <---------- Aca esta la funcion que no esta creada
+                char* contenido = "b"; // Borrar esto
+                log_info(logger, "[Query %u] WRITE: File=%s, Tag=%s, Bloque Lógico=%u, Longitud=%u", query_id, file, tag, bloque_logico, longitud);
 
-                log_info(logger, "WRITE recibido: file=%s, tag=%s, bloque logico=%u, contenido=%s, longitud=%u",
-                        file_write, tag_write, bloque_logico_write, contenido_write, longitud_write);
+                int resultado = storage_write_block(file, tag, bloque_logico, contenido, longitud);
+                enviar_respuesta_simple(socket_cliente, resultado == 0 ? OP_STORAGE_OK : OP_STORAGE_ERROR);
 
-                storage_write_block(file_write, tag_write, bloque_logico_write, contenido_write, longitud_write);
+                if(resultado == 0) {
+                    log_info(logger, "##%u - Bloque Lógico Escrito %s:%s - Número de Bloque: %u", query_id, file, tag, bloque_logico);
+                }
 
-                free(file_write);
-                free(tag_write);
-                free(contenido_write);
-                destruir_buffer(buffer_write);
-
-                log_info(logger, "##<QUERY_ID> - Bloque Lógico Escrito <NOMBRE_FILE>:<TAG> - Número de Bloque: <BLOQUE>");
-
+                free(file);
+                free(tag);
+                free(contenido);
                 break;
             }
-            case OP_SOLICITAR_PAGINA: { // Asumo que OP_SOLICITAR_PAGINA es el caso para READ
+            case OP_SOLICITAR_PAGINA: { // READ
                 aplicar_retardo_operacion();
+                aplicar_retardo_acceso_bloque(1);
 
-                t_buffer* buffer_read = recibir_buffer(socket_cliente);
-                char* file_read = buffer_read_string(buffer_read);
-                char* tag_read = buffer_read_string(buffer_read);
-                uint32_t bloque_logico_read = buffer_read_uint32(buffer_read);
-                uint32_t out_longitud;
+                char* file = buffer_read_string(buffer);
+                char* tag = buffer_read_string(buffer);
+                uint32_t bloque_logico = buffer_read_uint32(buffer);
+                uint32_t out_longitud = 0;
 
-                log_info(logger, "READ recibido: file=%s, tag=%s, bloque_logico=%u",
-                        file_read, tag_read, bloque_logico_read);
+                log_info(logger, "[Query %u] READ: File=%s, Tag=%s, Bloque Lógico=%u", query_id, file, tag, bloque_logico);
 
-                
-                char* datos = storage_read_block(file_read, tag_read, bloque_logico_read, &out_longitud);
+                char* datos = storage_read_block(file, tag, bloque_logico, &out_longitud);
 
-                // Enviar los datos leidos de vuelta al worker (revisar si esta bien)
                 t_buffer* respuesta = crear_buffer();
-                buffer_add_string(respuesta, datos); // O buffer_add_uint32 si es binario
+                if (datos != NULL) {
+                    //buffer_add_op_code(respuesta, OP_STORAGE_OK);   // <---------- Aca esta la funcion que no esta creada (implementar mas adelante con buffer_add_string)
+                    //buffer_add_bytes(respuesta, datos, out_longitud);  // <---------- Aca esta la funcion que no esta creada (implementar mas adelante con buffer_add_int)
+                    log_info(logger, "##%u - Bloque Lógico Leído %s:%s - Número de Bloque: %u", query_id, file, tag, bloque_logico);
+                    free(datos);
+                } else {
+                    // buffer_add_op_code(respuesta, OP_STORAGE_ERROR);   // <---------- Aca esta la funcion que no esta creada
+                    printf("Borrar este comentario"); // Hay que borrar esto
+                }
                 enviar_buffer(socket_cliente, respuesta);
                 destruir_buffer(respuesta);
-                // hasta aca es lo que implemente para enviar al worker los datos leidos
 
-                free(file_read);
-                free(tag_read);
-                free(datos);
-                destruir_buffer(buffer_read);
-
-                // Enviarle al worker un buffer con las paginas leidas (y solicitadas)
-                // numero de pagina y valor (el contenido de la pagina)
-
-                log_info(logger, "##<QUERY_ID> - Bloque Lógico Leído <NOMBRE_FILE>:<TAG> - Número de Bloque: <BLOQUE>");
-
+                free(file);
+                free(tag);
                 break;
             }
             case OP_SOLICITAR_TAG: {
                 aplicar_retardo_operacion();
 
-                t_buffer* buffer_tag = recibir_buffer(socket_cliente);
-                char* file_origen_tag = buffer_read_string(buffer_tag);
-                char* tag_origen_tag = buffer_read_string(buffer_tag);
-                char* file_destino_tag = buffer_read_string(buffer_tag);
-                char* tag_destino_tag = buffer_read_string(buffer_tag);
+                char* file_origen = buffer_read_string(buffer);
+                char* tag_origen = buffer_read_string(buffer);
+                char* file_destino = buffer_read_string(buffer);
+                char* tag_destino = buffer_read_string(buffer);
 
-                log_info(logger, "TAG recibido: File Origen=%s, Tag Origen=%s, File Destino=%s, Tag Destino=%s", 
-                    file_origen_tag, tag_origen_tag, file_destino_tag, tag_destino_tag);
+                log_info(logger, "[Query %u] TAG: Origen=%s:%s, Destino=%s:%s", query_id, file_origen, tag_origen, file_destino, tag_destino);
 
-                storage_tag(file_origen_tag, tag_origen_tag, file_destino_tag, tag_destino_tag); 
+                int resultado = storage_tag(file_origen, tag_origen, file_destino, tag_destino);
+                enviar_respuesta_simple(socket_cliente, resultado == 0 ? OP_STORAGE_OK : OP_STORAGE_ERROR);
 
-                free(file_origen_tag);
-                free(tag_origen_tag);
-                free(file_destino_tag);
-                free(tag_destino_tag);
-                destruir_buffer(buffer_tag);
+                if(resultado == 0) {
+                    log_info(logger, "##%u - Tag creado %s:%s", query_id, file_destino, tag_destino);
+                }
 
-                log_info(logger, "##<QUERY_ID> - Tag creado <NOMBRE_FILE>:<TAG>");
-
+                free(file_origen);
+                free(tag_origen);
+                free(file_destino);
+                free(tag_destino);
                 break;
             }
             case OP_INDICAR_COMMIT: {
                 aplicar_retardo_operacion();
 
-                t_buffer* buffer_commit = recibir_buffer(socket_cliente);
-                char* file_commit = buffer_read_string(buffer_commit);
-                char* tag_commit = buffer_read_string(buffer_commit);
+                char* file = buffer_read_string(buffer);
+                char* tag = buffer_read_string(buffer);
 
-                log_info(logger, "Recibida instrucción COMMIT");
+                log_info(logger, "[Query %u] COMMIT: File=%s, Tag=%s", query_id, file, tag);
 
-                storage_commit(file_commit,tag_commit);
+                int resultado = storage_commit(file, tag);
+                enviar_respuesta_simple(socket_cliente, resultado == 0 ? OP_STORAGE_OK : OP_STORAGE_ERROR);
 
-                free(file_commit);
-                free(tag_commit);
-                destruir_buffer(buffer_commit);
+                if(resultado == 0) {
+                    log_info(logger, "##%u - Commit de File:Tag %s:%s", query_id, file, tag);
+                }
 
-                log_info(logger, "##<QUERY_ID> - Commit de File:Tag <NOMBRE_FILE>:<TAG>");
-
+                free(file);
+                free(tag);
                 break;
             }
             case OP_SOLICITAR_DELETE: {
                 aplicar_retardo_operacion();
 
-                t_buffer* buffer_delete = recibir_buffer(socket_cliente);
-                char* file_delete = buffer_read_string(buffer_delete);
-                char* tag_delete = buffer_read_string(buffer_delete);
+                char* file = buffer_read_string(buffer);
+                char* tag = buffer_read_string(buffer);
 
-                log_info(logger, "DELETE recibido: file=%s, tag=%s", file_delete, tag_delete);
-                storage_delete_tag(file_delete, tag_delete);
+                log_info(logger, "[Query %u] DELETE: File=%s, Tag=%s", query_id, file, tag);
+                int resultado = storage_delete_tag(file, tag);
+                enviar_respuesta_simple(socket_cliente, resultado == 0 ? OP_STORAGE_OK : OP_STORAGE_ERROR);
 
-                free(file_delete);
-                free(tag_delete);
-                destruir_buffer(buffer_delete);
+                if(resultado == 0) {
+                    log_info(logger, "##%u - Tag Eliminado %s:%s", query_id, file, tag);
+                }
 
-                log_info(logger, "##<QUERY_ID> - Tag Eliminado <NOMBRE_FILE>:<TAG>");
-
+                free(file);
+                free(tag);
                 break;
             }
-            case OP_FINALIZAR_QUERY:
-                aplicar_retardo_operacion();
-                
-                log_info(logger, "Recibida instrucción END (cierra worker)");
-                break;
-
             default:
-                log_error(logger, "Instrucción desconocida");
+                log_error(logger, "[Query %u] Instrucción desconocida: %d", query_id, instruccion);
                 break;
         }
+        destruir_buffer(buffer);
     }
 
     close(socket_cliente);
@@ -225,4 +228,14 @@ void* atender_cliente(void* arg) {
     log_info(logger, "##Se desconecta Worker %d - Total workers: %d", id_worker, cant_actual);
 
     return NULL;
+}
+
+/**
+ * @brief Envía una respuesta simple al socket, indicando éxito o error.
+ */
+void enviar_respuesta_simple(int socket, t_op_code op_code) {
+    t_buffer* respuesta = crear_buffer();
+    // buffer_add_op_code(respuesta, op_code);   // <---------- Aca esta la funcion que no esta creada
+    enviar_buffer(socket, respuesta);
+    destruir_buffer(respuesta);
 }
