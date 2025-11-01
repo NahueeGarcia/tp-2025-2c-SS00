@@ -33,7 +33,6 @@
 #include "../../utils/include/serializacion.h"
 
 
-#define OP_HANDSHAKE_WORKER 5
 #define OP_ENVIAR_QUERY 100   // Worker -> Master (solicita query)
 #define OP_QUERY_DATA   101   // Master -> Worker (envía datos de la query)
 #define OP_EJECUTAR_QUERY  10   // ya lo usan QC y Master

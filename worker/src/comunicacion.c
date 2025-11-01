@@ -36,32 +36,11 @@ int recibir_tamanio_pagina(int fd_conexion, int id_worker) {
 }
 
 void enviar_id(int socket_master, int id_worker){
-    int respuesta;
-    int32_t resultOk = 0;
-    int32_t resultError = -1;
-    size_t bytes;
+    enviar_op_code(socket_master, OP_HANDSHAKE_WORKER);
 
-    // Envio id
-    bytes = send(socket_master, &id_worker, sizeof(int32_t), 0);
-    if(bytes <= 0) {
-        perror("Error en send");
-    }
-
-    // Espero el saludo
-    bytes = recv(socket_master, &respuesta, sizeof(int32_t), MSG_WAITALL);
-    if (bytes <= 0) {
-        perror("Error en recv");
-    }
-
-    // Respondo según lo que recibí
-    if (!bytes) {
-        bytes = send(socket_master, &resultError, sizeof(int32_t), 0);
-    }
-
-    bytes = send(socket_master, &resultOk, sizeof(int32_t), 0);
-    if (bytes <= 0) {
-        perror("Error en send");
-    }
+    t_buffer* buffer = crear_buffer();
+    buffer_add_uint32(buffer, id_worker);
+    enviar_buffer(socket_master, buffer);
 }
 
 t_solicitud_query* recibir_solicitud_query(int socket_master){
