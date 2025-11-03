@@ -32,16 +32,6 @@
 #include "../../utils/include/estructuras.h"
 #include "../../utils/include/serializacion.h"
 
-
-#define OP_ENVIAR_QUERY 100   // Worker -> Master (solicita query)
-#define OP_QUERY_DATA   101   // Master -> Worker (envía datos de la query)
-#define OP_EJECUTAR_QUERY  10   // ya lo usan QC y Master
-#define OP_FIN_QUERY_OK    20   // Worker -> Master (fin normal)
-#define OP_DESALOJAR       50   // Master -> Worker
-#define OP_DESALOJO_OK     51   // Worker -> Master (responde con PC)
-#define OP_QC_FIN_OK      61
-#define OP_QC_FIN_ERROR   60
-
 #define QC_PATH_MAX 256
 #define DESCRIPCION_MAX QC_PATH_MAX
 
