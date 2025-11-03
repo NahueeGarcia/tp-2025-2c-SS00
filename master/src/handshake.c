@@ -1,5 +1,6 @@
 #include "../include/handshake.h"
 #include "../include/main.h"
+#include "../include/algoritmos.h"
 
 int recv_all(int fd, void* buf, size_t len) {
     size_t got = 0; 
@@ -44,22 +45,6 @@ static bool cmp_por_prioridad(void* A, void* B) {
     Consulta* a = (Consulta*)A;
     Consulta* b = (Consulta*)B;
     return a->prioridad < b->prioridad;
-}
-
-// Requiere mutex_cola tomado si se llama con *_locked
-void reordenar_ready_por_prioridad_locked(void) {
-    t_list* ready = (t_list*) cola_consultas->elements; // lista interna de la queue
-    list_sort(ready, cmp_por_prioridad);
-}
-
-
-//encolar por prioridad 
-void encolar_por_prioridad(Consulta* consulta) {
-    pthread_mutex_lock(&mutex_cola);
-    t_list* ready = (t_list*) cola_consultas->elements;
-    list_add(ready, consulta);
-    list_sort(ready, cmp_por_prioridad);
-    pthread_mutex_unlock(&mutex_cola);
 }
 
 //remueve de ready y desaloja si esta en EXEC 
@@ -189,7 +174,7 @@ void* atender_cliente(void* argumento){
             queue_push(cola_consultas, consulta);
         pthread_mutex_unlock(&mutex_cola);
 
-        log_info(logger, "## Se conecta un Query Control (socket %d) -> Encolada '%s' con prioridad %d (Id %d)",
+        log_warning(logger, "## Se conecta un Query Control (socket %d) -> Encolada '%s' con prioridad %d (Id %d)",
                  socket_cliente, consulta->descripcion, consulta->prioridad, consulta->id);
 
         // Mantener conexión abierta para detectar desconexión del QC

@@ -1,5 +1,6 @@
 #include "../include/main.h"
 #include "../include/handshake.h"
+#include "../include/algoritmos.h"
 
 config_master* config;
 t_log* logger;
@@ -36,10 +37,6 @@ void destruir_config(config_master* config){
     config_destroy(config->config);
     free(config);
 }
-
-
-
-
 
 // Manejo de señal para apagado limpio
 void master_shutdown(int signum) {

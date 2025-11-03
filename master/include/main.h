@@ -75,11 +75,6 @@ config_master* configuracion_master(char* path_config);
 void destruir_config(config_master* config);
 //conexiones y planificacion
 void* atender_cliente(void* argumento);
-void* planificador_fifo(void* _);
-void* planificador_prioridades(void* _);
-void* hilo_aging(void* _);
-//cola ready(prioridades)
-void encolar_por_prioridad(Consulta* consulta);
 //worker 
 void remover_worker_por_socket(int socket);
 void  asignar_a_worker(Trabajador* w, Consulta* c); // envía OP_EJECUTAR_QUERY + payload
