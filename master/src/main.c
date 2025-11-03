@@ -6,11 +6,13 @@ config_master* config;
 t_log* logger;
 t_list* lista_trabajadores;
 t_queue* cola_consultas;
+t_queue* cola_workers_libres;
 t_list* canceladas_ids;
 pthread_mutex_t mutex_trabajadores;
 pthread_mutex_t mutex_cola;
 pthread_mutex_t mutex_id_consulta;
 pthread_mutex_t mutex_canceladas;
+pthread_mutex_t mutex_workers_libres;
 
 int proximo_id_consulta = 0;
 
@@ -90,11 +92,13 @@ int main(int argc, char* argv[]) {
     //inicializo estructuras 
     lista_trabajadores =list_create();
     cola_consultas = queue_create();
+    cola_workers_libres = queue_create();
     canceladas_ids = list_create();
     pthread_mutex_init(&mutex_trabajadores, NULL);
     pthread_mutex_init(&mutex_cola, NULL);
     pthread_mutex_init(&mutex_id_consulta, NULL);
     pthread_mutex_init(&mutex_canceladas, NULL);
+    pthread_mutex_init(&mutex_workers_libres, NULL);
 
     //hilo planificador FIFO
     pthread_t hilo_planificador;

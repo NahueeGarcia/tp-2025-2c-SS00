@@ -119,7 +119,6 @@ void* atender_cliente(void* argumento){
         Trabajador* trabajador = malloc(sizeof(Trabajador));
         trabajador->socket = socket_cliente;
         trabajador->worker_id = worker_id;
-        trabajador->libre = true;
         trabajador-> ejecutando=NULL;
         list_add(lista_trabajadores, trabajador);
         int total = list_size(lista_trabajadores);
@@ -224,7 +223,6 @@ void asignar_a_worker(Trabajador* w, Consulta* c){
 
     //actualizo estado interno
     w->ejecutando = c;
-    w->libre = false;
     c->estado = EXEC;
 
     // Armo y envío buffer con los datos de la query
@@ -263,29 +261,35 @@ void* worker_listener(void* arg){
     Trabajador* w = (Trabajador*)arg;
     int op_code;
 
+    // El worker recién conectado avisa que está libre por primera vez
+    log_info(logger, "## Worker %d conectado. Esperando a que se reporte como libre.", w->worker_id);
+
     while (recv(w->socket, &op_code, sizeof(int), MSG_WAITALL) == sizeof(int)) {
-        //si termina ok
-        if (op_code == OP_FIN_QUERY_OK) {
+        
+        if (op_code == OP_WORKER_LIBRE) {
+            log_info(logger, "## Worker %d se reporta como libre. Encolando.", w->worker_id);
+            pthread_mutex_lock(&mutex_workers_libres);
+            queue_push(cola_workers_libres, w);
+            pthread_mutex_unlock(&mutex_workers_libres);
+        }
+        
+        else if (op_code == OP_FIN_QUERY_OK) {
             uint32_t id;
             recv(w->socket, &id, sizeof(uint32_t), MSG_WAITALL);
         
             if (w->ejecutando && w->ejecutando->id == id) {
-                log_info(logger, "## Se terminó la Query %d en el Worker %d",
-                         id, w->worker_id);
+                log_info(logger, "## Se terminó la Query %d en el Worker %d", id, w->worker_id);
 
                 w->ejecutando->estado = EXIT;
-                // (Opcional: notificar al Query Control)
+                qc_notificar_fin_ok(w->ejecutando);
                 free(w->ejecutando);
                 w->ejecutando = NULL;
 
-                pthread_mutex_lock(&mutex_trabajadores);
-                w->libre = true;
-                pthread_mutex_unlock(&mutex_trabajadores);
             } else {
                 log_warning(logger, "Worker %d envió FIN_OK para Query %d que no coincide con la actual.", w->worker_id, id);
             }
         }
-        //worker responde a desalojo y devuelve contexto
+        
         else if (op_code == OP_DESALOJO_OK) {
             
             t_buffer* buffer = recibir_buffer(w->socket);
@@ -303,37 +307,28 @@ void* worker_listener(void* arg){
                 w->ejecutando->program_counter = pc;
 
                 if (es_cancelada(id)) {
-                    // Cancelada por desconexión del QC: NO reencolar
                     log_info(logger, "## Worker %d devolvió contexto de la Query %d (PC=%d) [CANCELADA]", w->worker_id, id, pc);
                     w->ejecutando->estado = EXIT;
                     qc_notificar_fin_error(w->ejecutando);
                     quitar_cancelada(id);
                     free(w->ejecutando);
                 } else {
-                    // Preempción normal: reencolar por prioridad
                     log_info(logger, "## Worker %d devolvió contexto de la Query %d (PC=%d)", w->worker_id, id, pc);
                     w->ejecutando->estado = READY;
                     encolar_por_prioridad(w->ejecutando);
                 }
                 w->ejecutando = NULL;
-                pthread_mutex_lock(&mutex_trabajadores);
-                w->libre = true;
-                pthread_mutex_unlock(&mutex_trabajadores);
             }
         }
 
-        // Mensaje inesperado
         else {
-            log_warning(logger,
-                        "Worker %d envió op_code desconocido %d",
-                        w->worker_id, op_code);
+            log_warning(logger, "Worker %d envió op_code desconocido %d", w->worker_id, op_code);
         }
     }
-    // Si el Worker se desconecta
+    
     if (w->ejecutando) {
-        log_warning(logger, "Worker %d se desconectó mientras ejecutaba Query %d. Se finaliza con error.",
-                    w->worker_id, w->ejecutando->id);
-        // (Opcional: notificar error al QC)
+        log_warning(logger, "Worker %d se desconectó mientras ejecutaba Query %d. Se finaliza con error.", w->worker_id, w->ejecutando->id);
+        qc_notificar_fin_error(w->ejecutando);
         free(w->ejecutando);
         w->ejecutando = NULL;
     }

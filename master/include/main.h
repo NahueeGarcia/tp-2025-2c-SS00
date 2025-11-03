@@ -58,13 +58,21 @@ typedef struct Consulta{
 
 typedef struct{
     int socket;
-    bool libre;
     int worker_id;
     Consulta* ejecutando;
 } Trabajador;
 
 extern config_master* config;
 extern t_log* logger;
+extern t_list* lista_trabajadores;
+extern t_queue* cola_consultas;
+extern t_queue* cola_workers_libres;
+extern t_list* canceladas_ids;
+extern pthread_mutex_t mutex_trabajadores;
+extern pthread_mutex_t mutex_cola;
+extern pthread_mutex_t mutex_id_consulta;
+extern pthread_mutex_t mutex_canceladas;
+extern pthread_mutex_t mutex_workers_libres;
 
 
 // Las funciones que se declaren aca, se implementan en src/main.c

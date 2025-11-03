@@ -17,35 +17,35 @@ static bool cmp_por_prioridad(void* A, void* B) {
 
 void* planificador_fifo(void* _) {
     while (1) {
-        // Esperar a que haya consultas en la cola
-        while (queue_is_empty(cola_consultas)) {
+        // Esperar a que haya consultas y workers disponibles
+        bool hay_consultas = false;
+        bool hay_workers = false;
+
+        pthread_mutex_lock(&mutex_cola);
+        hay_consultas = !queue_is_empty(cola_consultas);
+        pthread_mutex_unlock(&mutex_cola);
+
+        pthread_mutex_lock(&mutex_workers_libres);
+        hay_workers = !queue_is_empty(cola_workers_libres);
+        pthread_mutex_unlock(&mutex_workers_libres);
+
+        if (hay_consultas && hay_workers) {
+            // Tomar un worker libre
+            pthread_mutex_lock(&mutex_workers_libres);
+            Trabajador* worker_libre = queue_pop(cola_workers_libres);
+            pthread_mutex_unlock(&mutex_workers_libres);
+
+            // Tomar una consulta
+            pthread_mutex_lock(&mutex_cola);
+            Consulta* consulta = queue_pop(cola_consultas);
+            pthread_mutex_unlock(&mutex_cola);
+
+            // Asignar la consulta al worker
+            asignar_a_worker(worker_libre, consulta);
+        } else {
+            // Esperar un poco antes de volver a chequear para no quemar CPU
             usleep(100000); // 100ms
         }
-
-        // Buscar un worker libre
-        Trabajador* worker_libre = NULL;
-        pthread_mutex_lock(&mutex_trabajadores);
-        for (int i = 0; i < list_size(lista_trabajadores); i++) {
-            Trabajador* w = list_get(lista_trabajadores, i);
-            if (w->libre) {
-                worker_libre = w;
-                break;
-            }
-        }
-        pthread_mutex_unlock(&mutex_trabajadores);
-
-        if (worker_libre) {
-            pthread_mutex_lock(&mutex_cola);
-            if (!queue_is_empty(cola_consultas)) {
-                Consulta* consulta = queue_pop(cola_consultas);
-                pthread_mutex_unlock(&mutex_cola);
-                asignar_a_worker(worker_libre, consulta);
-            } else {
-                pthread_mutex_unlock(&mutex_cola);
-            }
-        }
-
-        usleep(500000); // 500ms para no quemar CPU
     }
     return NULL;
 }
@@ -63,36 +63,46 @@ void* planificador_prioridades(void* _) {
         Consulta* proxima_consulta = list_get(cola_consultas->elements, 0);
         pthread_mutex_unlock(&mutex_cola);
 
-        Trabajador* mejor_candidato = NULL;
+        Trabajador* trabajador_asignado = NULL;
         bool necesita_desalojo = false;
 
-        pthread_mutex_lock(&mutex_trabajadores);
-        for (int i = 0; i < list_size(lista_trabajadores); i++) {
-            Trabajador* w = list_get(lista_trabajadores, i);
-            if (w->libre) {
-                mejor_candidato = w;
-                necesita_desalojo = false;
-                break; 
-            }
-            if (w->ejecutando && w->ejecutando->prioridad > proxima_consulta->prioridad) {
-                if (!mejor_candidato || w->ejecutando->prioridad > mejor_candidato->ejecutando->prioridad) {
-                    mejor_candidato = w;
-                    necesita_desalojo = true;
+        // 1. Buscar un worker libre en la cola
+        pthread_mutex_lock(&mutex_workers_libres);
+        if (!queue_is_empty(cola_workers_libres)) {
+            trabajador_asignado = queue_pop(cola_workers_libres);
+        }
+        pthread_mutex_unlock(&mutex_workers_libres);
+
+        // 2. Si no hay libres, buscar uno para desalojar
+        if (!trabajador_asignado) {
+            pthread_mutex_lock(&mutex_trabajadores);
+            Trabajador* candidato_desalojo = NULL;
+            for (int i = 0; i < list_size(lista_trabajadores); i++) {
+                Trabajador* w = list_get(lista_trabajadores, i);
+                if (w->ejecutando && w->ejecutando->prioridad > proxima_consulta->prioridad) {
+                    if (!candidato_desalojo || w->ejecutando->prioridad > candidato_desalojo->ejecutando->prioridad) {
+                        candidato_desalojo = w;
+                    }
                 }
             }
+            if (candidato_desalojo) {
+                trabajador_asignado = candidato_desalojo;
+                necesita_desalojo = true;
+            }
+            pthread_mutex_unlock(&mutex_trabajadores);
         }
 
-        if (mejor_candidato) {
+        // 3. Asignar o desalojar si se encontró un worker
+        if (trabajador_asignado) {
             if (necesita_desalojo) {
-                enviar_desalojo(mejor_candidato, proxima_consulta);
+                enviar_desalojo(trabajador_asignado, proxima_consulta);
             } else {
                 pthread_mutex_lock(&mutex_cola);
                 Consulta* c = list_remove(cola_consultas->elements, 0);
                 pthread_mutex_unlock(&mutex_cola);
-                asignar_a_worker(mejor_candidato, c);
+                asignar_a_worker(trabajador_asignado, c);
             }
         }
-        pthread_mutex_unlock(&mutex_trabajadores);
     }
     return NULL;
 }
