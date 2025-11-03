@@ -80,4 +80,21 @@ typedef struct
     t_log_level log_level;
 } config_storage;
 
+#define DESCRIPCION_MAX 256
+
+typedef enum {
+    READY,
+    EXEC,
+    EXIT
+} estado_query;
+
+typedef struct Consulta{
+    int id;
+    char descripcion[DESCRIPCION_MAX];
+    int prioridad;
+    estado_query estado;
+    int program_counter;
+    int socket_qc;
+} Consulta;
+
 #endif

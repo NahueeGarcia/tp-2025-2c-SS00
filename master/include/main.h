@@ -32,30 +32,6 @@
 #include "../../utils/include/estructuras.h"
 #include "../../utils/include/serializacion.h"
 
-#define QC_PATH_MAX 256
-#define DESCRIPCION_MAX QC_PATH_MAX
-
-typedef struct {
-    uint32_t prioridad;           // host order (x86)
-    char     path[QC_PATH_MAX];   // null-terminated
-} qc_msg_t;
-
-typedef enum {
-    READY =0,
-    EXEC=1,
-    EXIT=2
-} estado_query;
-
-typedef struct Consulta{
-    int id;
-    char descripcion[DESCRIPCION_MAX];
-    int prioridad;
-    estado_query estado;
-    int program_counter;
-    int socket_qc;
-} Consulta;
-
-
 typedef struct{
     int socket;
     int worker_id;
