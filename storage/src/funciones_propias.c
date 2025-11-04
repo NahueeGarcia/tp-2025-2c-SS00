@@ -46,6 +46,7 @@ static int contar_referencias_a_bloque(uint32_t bloque_fisico) {
     return count;
 }
 
+// Aca hay que cambiar esta funcion para que funcione con las commons (la funcion se llama crypto_md5())
 /**
  * @brief Calcula el hash MD5 del contenido de un bloque.
  */

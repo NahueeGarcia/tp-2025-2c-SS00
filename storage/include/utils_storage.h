@@ -25,15 +25,16 @@ typedef enum {
     STATE_COMMITED    // Archivo finalizado y persistido
 } meta_state;
 
+// Esto seria el FCB
 typedef struct {
-    uint64_t size_bytes;
-    meta_state state;
-    uint32_t* bloques;   // array dinámico de bloques lógicos -> números de bloque físico
-    uint32_t bloques_count;
+    uint64_t size_bytes;       // Tamaño del archivo en bytes
+    meta_state state;          // Estado del archivo
+    uint32_t* bloques;         // array dinámico de bloques lógicos -> números de bloque físico
+    uint32_t bloques_count;    // Cantidad de bloques en el array
 } metadata_t;
 
 // --- Constantes del FS (Pueden ir en un archivo de configuración FS) ---
-extern const char* FILES_DIR;   // No trae los valores, averiguar el porque
+extern const char* FILES_DIR;  
 extern const char* BLOCKS_DIR;
 extern const char* BITMAP_FILE;
 extern const char* BLOCKS_INDEX_FILE;
