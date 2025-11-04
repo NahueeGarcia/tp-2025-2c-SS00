@@ -7,6 +7,45 @@ t_log* logger;
 
 int main(int argc, char* argv[]) {
 
+    /*
+    // En el caso que me permitan pasarle el super_block.config y los demas por parametro:
+    if (argc > 4) {
+        printf("Uso: %s [archivo_config] [super_block.config] [blocks_hash_index.config] \n", argv[0]);
+        return EXIT_FAILURE;
+    }
+
+    char* archivo_config = argv[1];
+    char* super_block_config = argv[2];
+    char* blocks_hash_index_config = argv[3];
+
+    config = configuracion_storage(archivo_config);
+    super_block_config = configuracion_super_block(super_block_config);
+    blocks_hash_index_config = configuracion_blocks_hash_index(blocks_hash_index_config);
+
+    // Estructuras para agregar tras la confirmacion
+    typedef struct
+    {
+        t_config* config;
+        int* fs_size;
+        int* block_size;
+    } config_super_block;
+
+    typedef struct
+    {
+        t_config* config;
+        char* archivos_hasheados[]; // Revisar si esto debe ser una lista
+    } config_blocks_hash_index;
+
+    // De momento retornan null, hay que programarlas
+    config_super_block* super_block_config(){
+        return NULL;
+    }
+
+    config_blocks_hash_index* blocks_hash_index_config(){
+        return NULL;
+    }
+    */
+
     // Argumentos
     if(argc != 2){
         printf("Uso: %s [archivo_config] \n", argv[0]);
@@ -90,4 +129,12 @@ config_storage* configuracion_storage(char* archivo_config){
 void destruir_config(config_storage* config){
     config_destroy(config->config);
     free(config);
+    
+    /*
+    // En caso de que me acepten el issue:
+    config_destroy(config->super_block_config->config);
+    free(config->super_block_config->fs_size);
+    config_destroy(config->blocks_hash_index_config->config);
+    free(config->blocks_hash_index_config->archivos_hasheados);
+    */
 }

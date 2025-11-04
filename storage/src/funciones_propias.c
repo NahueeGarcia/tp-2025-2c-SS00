@@ -6,8 +6,6 @@
 
 /**
  * @brief Cuenta cuántos File:Tags en todo el sistema están usando un bloque físico.
- * @note Esta es una operación costosa. Un FS real usaría contadores en memoria o en disco.
- * Para este TP, un escaneo completo es una implementación válida.
  */
 static int contar_referencias_a_bloque(uint32_t bloque_fisico) {
     if (bloque_fisico == 0) return INT_MAX; // El bloque 0 nunca se libera.
