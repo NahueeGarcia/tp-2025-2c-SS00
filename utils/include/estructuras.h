@@ -26,10 +26,9 @@ typedef enum
     OP_WORKER_LIBRE,
     OP_ENVIAR_CONTEXTO_QUERY,
     OP_PERSISTIR_PAGINA,
-    OP_HANDSHAKE_WORKER
+    OP_HANDSHAKE_WORKER,
     OP_ENVIAR_QUERY,   
-    OP_QUERY_DATA,     
-    OP_EJECUTAR_QUERY,     
+    OP_QUERY_DATA,          
     OP_FIN_QUERY_OK,      
     OP_DESALOJAR,         
     OP_DESALOJO_OK,        
