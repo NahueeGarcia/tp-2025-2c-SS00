@@ -1,5 +1,5 @@
 #include "../include/funciones_propias.h"
-#include <openssl/md5.h> // Para la deduplicación con MD5
+#include <commons/crypto.h> // Para la deduplicación con MD5
 
 // --- Funciones auxiliares (Helpers) ---
 // Estas funciones son cruciales para la correcta implementación de la lógica de FS.
@@ -44,21 +44,6 @@ static int contar_referencias_a_bloque(uint32_t bloque_fisico) {
     }
     closedir(d_files);
     return count;
-}
-
-// Aca hay que cambiar esta funcion para que funcione con las commons (la funcion se llama crypto_md5())
-/**
- * @brief Calcula el hash MD5 del contenido de un bloque.
- */
-static char* calcular_hash_md5(const char* data, uint32_t len) {
-    unsigned char digest[MD5_DIGEST_LENGTH];
-    MD5((unsigned char*)data, len, digest);
-
-    char* hash_str = malloc(MD5_DIGEST_LENGTH * 2 + 1);
-    for (int i = 0; i < MD5_DIGEST_LENGTH; i++) {
-        sprintf(&hash_str[i*2], "%02x", (unsigned int)digest[i]);
-    }
-    return hash_str;
 }
 
 /**
@@ -248,7 +233,7 @@ int storage_commit(char* file, char* tag) {
         char* data = read_block_from_disk(phys_actual, &len);
         if (!data) continue;
 
-        char* hash = calcular_hash_md5(data, len);
+        char* hash = crypto_md5(data, len);
         free(data);
 
         uint32_t phys_existente;
