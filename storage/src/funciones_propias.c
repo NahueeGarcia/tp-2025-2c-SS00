@@ -4,6 +4,40 @@
 // Estas funciones son cruciales para la correcta implementación de la lógica de FS.
 
 /**
+ * @brief Crea o actualiza el hard link de un bloque lógico a un bloque físico.
+ * Elimina el link anterior si existía.
+ */
+static void actualizar_hard_link(char* file, char* tag, uint32_t bloque_logico, uint32_t bloque_fisico) {
+    char logical_path[PATH_MAX];
+    char physical_path[PATH_MAX];
+
+    // Construir la ruta al directorio de bloques lógicos
+    char logical_blocks_dir[PATH_MAX];
+    snprintf(logical_blocks_dir, sizeof(logical_blocks_dir), "%s/files/%s/%s/logical_blocks", config->punto_montaje, file, tag);
+    ensure_dirs_recursive(logical_blocks_dir, 0777); // Asegurarse de que el directorio exista
+
+    // Construir las rutas completas
+    snprintf(logical_path, sizeof(logical_path), "%s/%06u.dat", logical_blocks_dir, bloque_logico);
+    snprintf(physical_path, sizeof(physical_path), "%s/physical_blocks/block%04u.dat", config->punto_montaje, bloque_fisico);
+
+    unlink(logical_path); // Eliminar el link viejo, si existe. No falla si no existe.
+    if (link(physical_path, logical_path) != 0) {
+        log_error(logger, "Error al crear hard link de %s a %s: %s", physical_path, logical_path, strerror(errno));
+    }
+}
+
+/**
+ * @brief Elimina el hard link de un bloque lógico.
+ */
+static void eliminar_hard_link(char* file, char* tag, uint32_t bloque_logico) {
+    char logical_path[PATH_MAX];
+    snprintf(logical_path, sizeof(logical_path), "%s/files/%s/%s/logical_blocks/%06u.dat", config->punto_montaje, file, tag, bloque_logico);
+    if (unlink(logical_path) != 0 && errno != ENOENT) { // No loguear error si el archivo no existía (ENOENT)
+        log_error(logger, "Error al eliminar hard link %s: %s", logical_path, strerror(errno));
+    }
+}
+
+/**
  * @brief Cuenta cuántos File:Tags en todo el sistema están usando un bloque físico.
  */
 static int contar_referencias_a_bloque(uint32_t bloque_fisico) {
@@ -159,6 +193,7 @@ int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
         for (uint32_t i = old_blocks_qty; i < new_blocks_qty; ++i) {
             m->bloques[i] = 0; // Apuntar al bloque físico 0 (nulo/vacío)
             m->block_hashes[i] = NULL; // El hash para el nuevo bloque es nulo hasta el commit
+            actualizar_hard_link(file, tag, i, 0); // Crear hard link al bloque nulo
         }
     } else if (new_blocks_qty < old_blocks_qty) { // Achicar
         for (uint32_t i = new_blocks_qty; i < old_blocks_qty; ++i) {
@@ -168,6 +203,7 @@ int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
                 // Opcional: eliminar hash del índice si ya no se usa.
             }
             free(m->block_hashes[i]); // Liberar el hash del bloque que se elimina
+            eliminar_hard_link(file, tag, i); // Eliminar el hard link del bloque lógico
         }
         m->bloques = realloc(m->bloques, sizeof(uint32_t) * new_blocks_qty);
         m->block_hashes = realloc(m->block_hashes, sizeof(char*) * new_blocks_qty);
@@ -321,6 +357,9 @@ int storage_write_block(char* file, char* tag, uint32_t bloque_logico, char* con
     free(m->block_hashes[bloque_logico]);
     m->block_hashes[bloque_logico] = NULL;
 
+    // Actualizar el hard link para que apunte al bloque físico correcto
+    actualizar_hard_link(file, tag, bloque_logico, m->bloques[bloque_logico]);
+
     metadata_save(file, tag, m);
     metadata_free(m);
     log_info(logger, "storage_write_block: Escrito bloque lógico %u de %s:%s", bloque_logico, file, tag);
@@ -370,16 +409,20 @@ int storage_delete_tag(char* file, char* tag) {
         }
     }
 
-    // Borrar directorio lógico y metadata
+    // Borrar hard links, directorio lógico y metadata
+    for (uint32_t i = 0; i < m->bloques_count; ++i) {
+        eliminar_hard_link(file, tag, i);
+    }
+
     char path[PATH_MAX];
     snprintf(path, sizeof(path), "%s/files/%s/%s/logical_blocks", config->punto_montaje, file, tag);
-    // Aquí deberías borrar todos los hard links dentro de logical_blocks
+    rmdir(path);
     
     snprintf(path, sizeof(path), "%s/files/%s/%s/metadata.config", config->punto_montaje, file, tag);
     remove(path);
 
     snprintf(path, sizeof(path), "%s/files/%s/%s", config->punto_montaje, file, tag);
-    rmdir(path); // Borra logical_blocks y luego el dir del tag
+    rmdir(path); // Borra el dir del tag
 
     metadata_free(m);
     log_info(logger, "storage_delete_tag: Eliminado %s:%s", file, tag);
