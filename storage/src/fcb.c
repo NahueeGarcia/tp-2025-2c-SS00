@@ -1,8 +1,4 @@
 #include "../include/fcb.h"
-#include <stdio.h>
-#include <string.h>
-#include <inttypes.h>
-#include "../include/utils_storage.h"
 
 // Devuelve la ruta al archivo de metadata de un file:tag. Formato: <punto_montaje>/Files/<file>/<tag>/metadata
 char* metadata_path(char* file, char* tag) {

@@ -1,5 +1,4 @@
 #include "../include/funciones_propias.h"
-#include <commons/crypto.h> // Para la deduplicación con MD5
 
 // --- Funciones auxiliares (Helpers) ---
 // Estas funciones son cruciales para la correcta implementación de la lógica de FS.

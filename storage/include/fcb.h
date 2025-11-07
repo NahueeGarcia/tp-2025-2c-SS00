@@ -4,6 +4,10 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <stdbool.h> // Para usar el tipo bool
+#include <stdio.h>
+#include <string.h>
+#include <inttypes.h>
+#include "../include/utils_storage.h"
 
 // Estructuras
 typedef enum { 
