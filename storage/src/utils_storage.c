@@ -1,4 +1,5 @@
 #include "../include/utils_storage.h"
+#include "../include/retardos.h" // Para aplicar los retardos de acceso a bloque
 
 // ---------- Constantes ---------- (Ver si esta bien tenerlo aca)
 const char* FILES_DIR = "/Files";
@@ -252,6 +253,9 @@ int blocks_index_add(char* hash, uint32_t blocknum) {
 
 // Escribe datos a un bloque físico. Asume que el bloque ya está marcado como usado en el bitmap.
 int write_block_to_disk(uint32_t blocknum, char* data, uint32_t len) {
+    // Se aplica el retardo de acceso a bloque, como lo pide el enunciado
+    aplicar_retardo_acceso_bloque(1);
+
     char* path = block_file_path(blocknum);
     FILE* f = fopen(path, "w");
     if (!f) { free(path); return -1; }
@@ -264,6 +268,9 @@ int write_block_to_disk(uint32_t blocknum, char* data, uint32_t len) {
 
 // Lee datos de un bloque físico. Retorna un buffer con los datos (debería liberarse) y su longitud en out_len. Retorna NULL si no existe.
 char* read_block_from_disk(uint32_t blocknum, uint32_t* out_len) {
+    // Se aplica el retardo de acceso a bloque, como lo pide el enunciado
+    aplicar_retardo_acceso_bloque(1);
+
     char* path = block_file_path(blocknum);
     FILE* f = fopen(path, "r");
     if (!f) { free(path); return NULL; }
