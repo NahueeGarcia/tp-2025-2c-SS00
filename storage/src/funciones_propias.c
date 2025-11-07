@@ -129,7 +129,7 @@ int storage_create(char* file, char* tag, uint32_t tamanio) {
     }
 
     // Según PDF, CREATE es siempre con tamaño 0.
-    metadata_t meta = { .size_bytes = 0, .state = STATE_WIP, .bloques = NULL, .bloques_count = 0 };
+    metadata_t meta = { .size_bytes = 0, .state = STATE_WIP, .bloques = NULL, .bloques_count = 0, .block_hashes = NULL, .is_deletable = true };
 
     if (metadata_save(file, tag, &meta) != 0) {
         log_error(logger, "storage_create: Error al guardar metadata para %s:%s", file, tag);
@@ -156,8 +156,10 @@ int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
 
     if (new_blocks_qty > old_blocks_qty) { // Agrandar
         m->bloques = realloc(m->bloques, sizeof(uint32_t) * new_blocks_qty);
+        m->block_hashes = realloc(m->block_hashes, sizeof(char*) * new_blocks_qty);
         for (uint32_t i = old_blocks_qty; i < new_blocks_qty; ++i) {
             m->bloques[i] = 0; // Apuntar al bloque físico 0 (nulo/vacío)
+            m->block_hashes[i] = NULL; // El hash para el nuevo bloque es nulo hasta el commit
         }
     } else if (new_blocks_qty < old_blocks_qty) { // Achicar
         for (uint32_t i = new_blocks_qty; i < old_blocks_qty; ++i) {
@@ -166,8 +168,10 @@ int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
                 bitmap_mark_free(phys_block);
                 // Opcional: eliminar hash del índice si ya no se usa.
             }
+            free(m->block_hashes[i]); // Liberar el hash del bloque que se elimina
         }
         m->bloques = realloc(m->bloques, sizeof(uint32_t) * new_blocks_qty);
+        m->block_hashes = realloc(m->block_hashes, sizeof(char*) * new_blocks_qty);
     }
 
     m->bloques_count = new_blocks_qty;
@@ -209,6 +213,7 @@ int storage_tag(char* file_origen, char* tag_origen, char* file_destino, char* t
     }
 
     // Copiar metadata y poner en WORK_IN_PROGRESS
+    // TODO: Implementar una copia profunda de la metadata, incluyendo el array block_hashes.
     meta_origen->state = STATE_WIP;
     metadata_save(file_destino, tag_destino, meta_origen);
     
@@ -229,12 +234,20 @@ int storage_commit(char* file, char* tag) {
         uint32_t phys_actual = m->bloques[i];
         if (phys_actual == 0) continue;
 
+        // Si el bloque ya tiene un hash, significa que no fue modificado y no necesita ser procesado.
+        if (m->block_hashes[i] != NULL) {
+            continue;
+        }
+
         uint32_t len;
         char* data = read_block_from_disk(phys_actual, &len);
         if (!data) continue;
 
         char* hash = crypto_md5(data, len);
         free(data);
+
+        // Guardar el hash recién calculado en la metadata
+        m->block_hashes[i] = hash;
 
         uint32_t phys_existente;
         if (buscar_hash_en_indice(hash, &phys_existente) && phys_existente != phys_actual) {
@@ -251,7 +264,7 @@ int storage_commit(char* file, char* tag) {
             // No existe, se agrega al índice.
             agregar_hash_a_indice(hash, phys_actual);
         }
-        free(hash);
+        // No liberamos el hash aquí, porque ahora es propiedad de la metadata
     }
 
     m->state = STATE_COMMITED;
@@ -305,6 +318,10 @@ int storage_write_block(char* file, char* tag, uint32_t bloque_logico, char* con
         write_block_to_disk(bloque_a_escribir, contenido, longitud);
     }
 
+    // Invalidar el hash del bloque que acabamos de escribir, para que se recalcule en el commit
+    free(m->block_hashes[bloque_logico]);
+    m->block_hashes[bloque_logico] = NULL;
+
     metadata_save(file, tag, m);
     metadata_free(m);
     log_info(logger, "storage_write_block: Escrito bloque lógico %u de %s:%s", bloque_logico, file, tag);
@@ -336,6 +353,13 @@ int storage_delete_tag(char* file, char* tag) {
     if (!m) {
         log_error(logger, "storage_delete_tag: Metadata no encontrada para %s:%s", file, tag);
         return -1;
+    }
+
+    // Comprobar si el archivo se puede borrar
+    if (!m->is_deletable) {
+        log_error(logger, "storage_delete_tag: El tag %s:%s está protegido y no se puede eliminar.", file, tag);
+        metadata_free(m);
+        return -1; // O un código de error específico para "protegido"
     }
 
     // Liberar bloques no referenciados

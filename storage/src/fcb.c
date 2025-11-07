@@ -17,6 +17,15 @@ char* metadata_path(char* file, char* tag) {
 // Liberar metadata_t
 void metadata_free(metadata_t* m) {
     if (!m) return;
+
+    // Liberar el array de hashes y cada hash individual
+    if (m->block_hashes) {
+        for (uint32_t i = 0; i < m->bloques_count; ++i) {
+            free(m->block_hashes[i]);
+        }
+        free(m->block_hashes);
+    }
+
     free(m->bloques);
     free(m);
 }
@@ -29,6 +38,8 @@ metadata_t* metadata_load(char* file, char* tag) {
     if (!f) return NULL;
 
     metadata_t* m = calloc(1, sizeof(metadata_t));
+    m->is_deletable = true; // Por defecto, un archivo se puede borrar
+
     char line[1024];
     while (fgets(line, sizeof(line), f)) {
         if (strncmp(line, "SIZE=", 5) == 0) {
@@ -49,10 +60,12 @@ metadata_t* metadata_load(char* file, char* tag) {
             if (s[0] == '\0') {
                 m->bloques = NULL;
                 m->bloques_count = 0;
+                m->block_hashes = NULL; // No hay bloques, no hay hashes
             } else {
                 // count commas -> n commas => n+1 blocks
                 uint32_t nblocks = count + 1;
                 m->bloques = malloc(sizeof(uint32_t) * nblocks);
+                m->block_hashes = calloc(nblocks, sizeof(char*)); // Reservar espacio para los punteros a hash
                 m->bloques_count = 0;
                 char* token = strtok(s, ",");
                 while (token) {

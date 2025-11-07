@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <stdlib.h>
+#include <stdbool.h> // Para usar el tipo bool
 
 // Estructuras
 typedef enum { 
@@ -16,6 +17,8 @@ typedef struct {
     meta_state state;          // Estado del archivo
     uint32_t* bloques;         // array dinámico de bloques lógicos -> números de bloque físico
     uint32_t bloques_count;    // Cantidad de bloques en el array
+    char** block_hashes;       // Hashes de los bloques para optimizar COMMIT
+    bool is_deletable;         // Flag para proteger archivos
 } metadata_t;
 
 
