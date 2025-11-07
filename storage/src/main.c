@@ -24,41 +24,42 @@ int main(int argc, char* argv[]) {
         int* fs_size;
 
         // Configuracion del blocks_hash_index
-        char* archivos_hasheados[];
+        char* archivos_hasheados[];   // Pensar si esto debe ser un array dinamico o directamente si es necesario
 
     } config_storage;
 
 
     config_storage* configuracion_storage(char* archivo_config){
-    config_storage* config = malloc(sizeof(config_storage));
-    if (config == NULL) {
-        perror("malloc");
-        exit(EXIT_FAILURE);
+    
+        config_storage* config = malloc(sizeof(config_storage));
+        if (config == NULL) {
+            perror("malloc");
+            exit(EXIT_FAILURE);
+        }
+
+        config->config = iniciar_config(archivo_config);
+        config->puerto_escucha = config_get_string_value(config->config, "PUERTO_ESCUCHA");
+        config->fresh_start = config_get_string_value(config->config, "FRESH_START");
+        config->punto_montaje = config_get_string_value(config->config, "PUNTO_MONTAJE");
+        config->retardo_operacion = config_get_int_value(config->config, "RETARDO_OPERACION");
+        config->retardo_acceso_bloque = config_get_int_value(config->config, "RETARDO_ACCESO_BLOQUE");
+
+        char* log_level_str = config_get_string_value(config->config, "LOG_LEVEL");
+        config->log_level = log_level_from_string(log_level_str);
+
+        // Obtenemos las rutas de donde esta cada config adicional
+        char* superblock_path = string_from_format("%s/superblock.config", config->punto_montaje);
+        char* hash_index_path = string_from_format("%s/blocks_hash_index.config", config->punto_montaje);
+
+        config->block_size = config_get_int_value(config->config, "BLOCK_SIZE");   // Esto hay que obtenerlo con el path que acabo de crear (superblock_path)
+        config->fs_size = config_get_int_value(config->config, "FS_SIZE");         // Este lo mismo
+
+        // Esta funcion hay que pensarla un poco y si es que la usamos
+        //config->archivos_hasheados = config_get_array_value(config->config, "ARCHIVOS_HASHEADOS"); // Esto hay que obtenerlo con el path que acabo de crear (hash_index_path)
+
+
+        return config;
     }
-
-    config->config = iniciar_config(archivo_config);
-    config->puerto_escucha = config_get_string_value(config->config, "PUERTO_ESCUCHA");
-    config->fresh_start = config_get_string_value(config->config, "FRESH_START");
-    config->punto_montaje = config_get_string_value(config->config, "PUNTO_MONTAJE");
-    config->retardo_operacion = config_get_int_value(config->config, "RETARDO_OPERACION");
-    config->retardo_acceso_bloque = config_get_int_value(config->config, "RETARDO_ACCESO_BLOQUE");
-
-    char* log_level_str = config_get_string_value(config->config, "LOG_LEVEL");
-    config->log_level = log_level_from_string(log_level_str);
-
-    // Obtenemos las rutas de donde esta cada config adicional
-    char* superblock_path = string_from_format("%s/superblock.config", config->punto_montaje);   // Revisar esta ruta
-    char* hash_index_path = string_from_format("%s/blocks_hash_index.config", config->punto_montaje);   // Revisar esta ruta
-
-    config->block_size = config_get_int_value(config->config, "BLOCK_SIZE");   // Esto hay que obtenerlo con el path que acabo de crear (superblock_path)
-    config->FS_size = config_get_int_value(config->config, "FS_SIZE");         // Este lo mismo
-
-    // Esta funcion hay que pensarla un poco y si es que la usamos
-    //config->archivos_hasheados = config_get_array_value(config->config, "ARCHIVOS_HASHEADOS"); // Esto hay que obtenerlo con el path que acabo de crear (hash_index_path)
-
-
-    return config;
-}
     
     */
 
@@ -145,12 +146,4 @@ config_storage* configuracion_storage(char* archivo_config){
 void destruir_config(config_storage* config){
     config_destroy(config->config);
     free(config);
-    
-    /*
-    // En caso de que me acepten el issue:
-    config_destroy(config->super_block_config->config);
-    free(config->super_block_config->fs_size);
-    config_destroy(config->blocks_hash_index_config->config);
-    free(config->blocks_hash_index_config->archivos_hasheados);
-    */
 }
