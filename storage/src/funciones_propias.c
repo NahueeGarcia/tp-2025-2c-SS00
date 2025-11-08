@@ -154,7 +154,7 @@ static void eliminar_hash_de_indice(const char* hash_a_eliminar) {
 
 int storage_create(char* file, char* tag, uint32_t tamanio) {
     char dir_path[PATH_MAX];
-    snprintf(dir_path, sizeof(dir_path), "%s/Files/%s/%s", config->punto_montaje, file, tag);
+    snprintf(dir_path, sizeof(dir_path), "%s/files/%s/%s", config->punto_montaje, file, tag);
     
     if (ensure_dirs_recursive(dir_path, 0777) == -1) {
         log_error(logger, "storage_create: No se pudo crear el directorio %s: %s", dir_path, strerror(errno));

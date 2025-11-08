@@ -2,7 +2,7 @@
 #include "../include/retardos.h" // Para aplicar los retardos de acceso a bloque
 
 // ---------- Constantes ---------- (Ver si esta bien tenerlo aca)
-const char* FILES_DIR = "/Files";
+const char* FILES_DIR = "/files";
 const char* BLOCKS_DIR = "/Blocks";
 const char* BITMAP_FILE = "/Bitmap/bitmap.bin";
 const char* BLOCKS_INDEX_FILE = "/blocks_hash_index.config";
