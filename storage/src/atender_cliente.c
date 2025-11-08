@@ -5,8 +5,8 @@
 
 // Asumimos que estos op_codes existen en el enum compartido para notificar al worker.
 // Se deberían añadir en utils/include/operacion.h
-#define OP_STORAGE_OK 100
-#define OP_STORAGE_ERROR 101
+#define OP_STORAGE_OK 100       // Agregar esto en la estructura op_code (probablemente)
+#define OP_STORAGE_ERROR 101    // Agregar esto en la estructura op_code (probablemente)
 
 #ifndef MSG_NOSIGNAL
 #define MSG_NOSIGNAL 0
