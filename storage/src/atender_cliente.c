@@ -22,7 +22,7 @@ void* atender_cliente(void* arg) {
     int socket_cliente = *(int*)arg;
     free(arg);
 
-    int block_size = config->block_size;  // Revisar si compila bien o hay que traerlo de otro lado
+    int block_size = config->block_size;
     //int block_size = 4096;
     int id_worker;
 
@@ -42,7 +42,17 @@ void* atender_cliente(void* arg) {
 
     while (1) {
         t_op_code instruccion;
-        size_t bytes = recv(socket_cliente, &instruccion, sizeof(t_op_code), MSG_WAITALL);
+        uint32_t query_id;  // El QUERY_ID ahora se recibe en cada operación
+
+        // Recibimos el id de la query    <----- Esto es lo nuevo que agregue
+        size_t bytes = recv(socket_cliente, &query_id, sizeof(uint32_t), MSG_WAITALL);
+        if (bytes <= 0) {
+            log_warning(logger, "Worker %d desconectado.", id_worker);
+            break;
+        }
+
+        // recibimos la instruccion
+        bytes = recv(socket_cliente, &instruccion, sizeof(t_op_code), MSG_WAITALL);
         if (bytes <= 0) {
             log_warning(logger, "Worker %d desconectado.", id_worker);
             break;
@@ -53,9 +63,6 @@ void* atender_cliente(void* arg) {
             log_warning(logger, "Fallo al recibir buffer del Worker %d.", id_worker);
             continue;
         }
-
-        // El QUERY_ID ahora se recibe en cada operación.
-        uint32_t query_id = buffer_read_uint32(buffer);   // <------ Esto me lo deberia mandar el worker en cada operacion (creo)
 
         switch (instruccion) {
             case OP_SOLICITAR_CREATE: {
