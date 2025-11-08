@@ -102,7 +102,8 @@ void* atender_cliente(void* arg) {
             }
             case OP_ENVIAR_PAGINA: { // WRITE
                 aplicar_retardo_operacion();
-                aplicar_retardo_acceso_bloque(1);
+                // Se elimina el retardo de acceso a bloque de aquí, porque se moverá a las funciones de acceso a disco (read/write_block_from_disk)
+                // para asegurar que se aplique en TODAS las lecturas/escrituras del FS.
 
                 char* file = buffer_read_string(buffer);
                 char* tag = buffer_read_string(buffer);
@@ -126,7 +127,8 @@ void* atender_cliente(void* arg) {
             }
             case OP_SOLICITAR_PAGINA: { // READ
                 aplicar_retardo_operacion();
-                aplicar_retardo_acceso_bloque(1);
+                // Se elimina el retardo de acceso a bloque de aquí, porque se moverá a las funciones de acceso a disco (read/write_block_from_disk)
+                // para asegurar que se aplique en TODAS las lecturas/escrituras del FS.
 
                 char* file = buffer_read_string(buffer);
                 char* tag = buffer_read_string(buffer);

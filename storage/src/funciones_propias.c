@@ -1,13 +1,44 @@
 #include "../include/funciones_propias.h"
-#include <openssl/md5.h> // Para la deduplicación con MD5
 
 // --- Funciones auxiliares (Helpers) ---
 // Estas funciones son cruciales para la correcta implementación de la lógica de FS.
 
 /**
+ * @brief Crea o actualiza el hard link de un bloque lógico a un bloque físico.
+ * Elimina el link anterior si existía.
+ */
+static void actualizar_hard_link(char* file, char* tag, uint32_t bloque_logico, uint32_t bloque_fisico) {
+    char logical_path[PATH_MAX];
+    char physical_path[PATH_MAX];
+
+    // Construir la ruta al directorio de bloques lógicos
+    char logical_blocks_dir[PATH_MAX];
+    snprintf(logical_blocks_dir, sizeof(logical_blocks_dir), "%s/files/%s/%s/logical_blocks", config->punto_montaje, file, tag);
+    ensure_dirs_recursive(logical_blocks_dir, 0777); // Asegurarse de que el directorio exista
+
+    // Construir las rutas completas
+    snprintf(logical_path, sizeof(logical_path), "%s/%06u.dat", logical_blocks_dir, bloque_logico);
+    snprintf(physical_path, sizeof(physical_path), "%s/physical_blocks/block%04u.dat", config->punto_montaje, bloque_fisico);
+
+    unlink(logical_path); // Eliminar el link viejo, si existe. No falla si no existe.
+    if (link(physical_path, logical_path) != 0) {
+        log_error(logger, "Error al crear hard link de %s a %s: %s", physical_path, logical_path, strerror(errno));
+    }
+}
+
+/**
+ * @brief Elimina el hard link de un bloque lógico.
+ */
+static void eliminar_hard_link(char* file, char* tag, uint32_t bloque_logico) {
+    char logical_path[PATH_MAX];
+    snprintf(logical_path, sizeof(logical_path), "%s/files/%s/%s/logical_blocks/%06u.dat", config->punto_montaje, file, tag, bloque_logico);
+    if (unlink(logical_path) != 0 && errno != ENOENT) { // No loguear error si el archivo no existía (ENOENT)
+        log_error(logger, "Error al eliminar hard link %s: %s", logical_path, strerror(errno));
+    }
+}
+
+/**
  * @brief Cuenta cuántos File:Tags en todo el sistema están usando un bloque físico.
- * @note Esta es una operación costosa. Un FS real usaría contadores en memoria o en disco.
- * Para este TP, un escaneo completo es una implementación válida.
  */
 static int contar_referencias_a_bloque(uint32_t bloque_fisico) {
     if (bloque_fisico == 0) return INT_MAX; // El bloque 0 nunca se libera.
@@ -46,20 +77,6 @@ static int contar_referencias_a_bloque(uint32_t bloque_fisico) {
     }
     closedir(d_files);
     return count;
-}
-
-/**
- * @brief Calcula el hash MD5 del contenido de un bloque.
- */
-static char* calcular_hash_md5(const char* data, uint32_t len) {
-    unsigned char digest[MD5_DIGEST_LENGTH];
-    MD5((unsigned char*)data, len, digest);
-
-    char* hash_str = malloc(MD5_DIGEST_LENGTH * 2 + 1);
-    for (int i = 0; i < MD5_DIGEST_LENGTH; i++) {
-        sprintf(&hash_str[i*2], "%02x", (unsigned int)digest[i]);
-    }
-    return hash_str;
 }
 
 /**
@@ -145,7 +162,7 @@ int storage_create(char* file, char* tag, uint32_t tamanio) {
     }
 
     // Según PDF, CREATE es siempre con tamaño 0.
-    metadata_t meta = { .size_bytes = 0, .state = STATE_WIP, .bloques = NULL, .bloques_count = 0 };
+    metadata_t meta = { .size_bytes = 0, .state = STATE_WIP, .bloques = NULL, .bloques_count = 0, .block_hashes = NULL, .is_deletable = true };
 
     if (metadata_save(file, tag, &meta) != 0) {
         log_error(logger, "storage_create: Error al guardar metadata para %s:%s", file, tag);
@@ -172,8 +189,11 @@ int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
 
     if (new_blocks_qty > old_blocks_qty) { // Agrandar
         m->bloques = realloc(m->bloques, sizeof(uint32_t) * new_blocks_qty);
+        m->block_hashes = realloc(m->block_hashes, sizeof(char*) * new_blocks_qty);
         for (uint32_t i = old_blocks_qty; i < new_blocks_qty; ++i) {
             m->bloques[i] = 0; // Apuntar al bloque físico 0 (nulo/vacío)
+            m->block_hashes[i] = NULL; // El hash para el nuevo bloque es nulo hasta el commit
+            actualizar_hard_link(file, tag, i, 0); // Crear hard link al bloque nulo
         }
     } else if (new_blocks_qty < old_blocks_qty) { // Achicar
         for (uint32_t i = new_blocks_qty; i < old_blocks_qty; ++i) {
@@ -182,8 +202,11 @@ int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
                 bitmap_mark_free(phys_block);
                 // Opcional: eliminar hash del índice si ya no se usa.
             }
+            free(m->block_hashes[i]); // Liberar el hash del bloque que se elimina
+            eliminar_hard_link(file, tag, i); // Eliminar el hard link del bloque lógico
         }
         m->bloques = realloc(m->bloques, sizeof(uint32_t) * new_blocks_qty);
+        m->block_hashes = realloc(m->block_hashes, sizeof(char*) * new_blocks_qty);
     }
 
     m->bloques_count = new_blocks_qty;
@@ -225,6 +248,7 @@ int storage_tag(char* file_origen, char* tag_origen, char* file_destino, char* t
     }
 
     // Copiar metadata y poner en WORK_IN_PROGRESS
+    // TODO: Implementar una copia profunda de la metadata, incluyendo el array block_hashes.
     meta_origen->state = STATE_WIP;
     metadata_save(file_destino, tag_destino, meta_origen);
     
@@ -245,12 +269,20 @@ int storage_commit(char* file, char* tag) {
         uint32_t phys_actual = m->bloques[i];
         if (phys_actual == 0) continue;
 
+        // Si el bloque ya tiene un hash, significa que no fue modificado y no necesita ser procesado.
+        if (m->block_hashes[i] != NULL) {
+            continue;
+        }
+
         uint32_t len;
         char* data = read_block_from_disk(phys_actual, &len);
         if (!data) continue;
 
-        char* hash = calcular_hash_md5(data, len);
+        char* hash = crypto_md5(data, len);
         free(data);
+
+        // Guardar el hash recién calculado en la metadata
+        m->block_hashes[i] = hash;
 
         uint32_t phys_existente;
         if (buscar_hash_en_indice(hash, &phys_existente) && phys_existente != phys_actual) {
@@ -267,7 +299,7 @@ int storage_commit(char* file, char* tag) {
             // No existe, se agrega al índice.
             agregar_hash_a_indice(hash, phys_actual);
         }
-        free(hash);
+        // No liberamos el hash aquí, porque ahora es propiedad de la metadata
     }
 
     m->state = STATE_COMMITED;
@@ -321,6 +353,13 @@ int storage_write_block(char* file, char* tag, uint32_t bloque_logico, char* con
         write_block_to_disk(bloque_a_escribir, contenido, longitud);
     }
 
+    // Invalidar el hash del bloque que acabamos de escribir, para que se recalcule en el commit
+    free(m->block_hashes[bloque_logico]);
+    m->block_hashes[bloque_logico] = NULL;
+
+    // Actualizar el hard link para que apunte al bloque físico correcto
+    actualizar_hard_link(file, tag, bloque_logico, m->bloques[bloque_logico]);
+
     metadata_save(file, tag, m);
     metadata_free(m);
     log_info(logger, "storage_write_block: Escrito bloque lógico %u de %s:%s", bloque_logico, file, tag);
@@ -354,6 +393,13 @@ int storage_delete_tag(char* file, char* tag) {
         return -1;
     }
 
+    // Comprobar si el archivo se puede borrar
+    if (!m->is_deletable) {
+        log_error(logger, "storage_delete_tag: El tag %s:%s está protegido y no se puede eliminar.", file, tag);
+        metadata_free(m);
+        return -1; // O un código de error específico para "protegido"
+    }
+
     // Liberar bloques no referenciados
     for (uint32_t i = 0; i < m->bloques_count; ++i) {
         uint32_t phys = m->bloques[i];
@@ -363,16 +409,20 @@ int storage_delete_tag(char* file, char* tag) {
         }
     }
 
-    // Borrar directorio lógico y metadata
+    // Borrar hard links, directorio lógico y metadata
+    for (uint32_t i = 0; i < m->bloques_count; ++i) {
+        eliminar_hard_link(file, tag, i);
+    }
+
     char path[PATH_MAX];
     snprintf(path, sizeof(path), "%s/files/%s/%s/logical_blocks", config->punto_montaje, file, tag);
-    // Aquí deberías borrar todos los hard links dentro de logical_blocks
+    rmdir(path);
     
     snprintf(path, sizeof(path), "%s/files/%s/%s/metadata.config", config->punto_montaje, file, tag);
     remove(path);
 
     snprintf(path, sizeof(path), "%s/files/%s/%s", config->punto_montaje, file, tag);
-    rmdir(path); // Borra logical_blocks y luego el dir del tag
+    rmdir(path); // Borra el dir del tag
 
     metadata_free(m);
     log_info(logger, "storage_delete_tag: Eliminado %s:%s", file, tag);

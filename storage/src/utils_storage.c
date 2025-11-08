@@ -1,4 +1,5 @@
 #include "../include/utils_storage.h"
+#include "../include/retardos.h" // Para aplicar los retardos de acceso a bloque
 
 // ---------- Constantes ---------- (Ver si esta bien tenerlo aca)
 const char* FILES_DIR = "/Files";
@@ -43,16 +44,6 @@ char* bitmap_path(void) {
 // Devuelve la ruta al archivo que mapea hashes de bloques a números de bloque físico. Formato: <punto_montaje>/blocks_hash_index.config
 char* blocks_index_path(void) {
     return path_join(config->punto_montaje, BLOCKS_INDEX_FILE);
-}
-
-// Devuelve la ruta al archivo de metadata de un file:tag. Formato: <punto_montaje>/Files/<file>/<tag>/metadata
-char* metadata_path(char* file, char* tag) {
-    char* dir = filetag_dir_path(file, tag);
-    size_t len = strlen(dir) + strlen("/metadata") + 2;
-    char* r = malloc(len);
-    snprintf(r, len, "%s/metadata", dir);
-    free(dir); // Libera 'dir' que fue alocado por filetag_dir_path
-    return r;
 }
 
 // Devuelve la ruta al archivo de un bloque físico. Formato: <punto_montaje>/Blocks/block_<num>.bin
@@ -133,82 +124,6 @@ int create_fixed_size_file(const char* path, size_t size) {
 
     free(zeros);
     close(fd);
-    return 0;
-}
-
-
-// ---------- Metadata Helpers ----------
-
-// Liberar metadata_t
-void metadata_free(metadata_t* m) {
-    if (!m) return;
-    free(m->bloques);
-    free(m);
-}
-
-// Cargar metadata desde disco
-metadata_t* metadata_load(char* file, char* tag) {
-    char* mpath = metadata_path(file, tag);
-    FILE* f = fopen(mpath, "r");
-    free(mpath);
-    if (!f) return NULL;
-
-    metadata_t* m = calloc(1, sizeof(metadata_t));
-    char line[1024];
-    while (fgets(line, sizeof(line), f)) {
-        if (strncmp(line, "SIZE=", 5) == 0) {
-            m->size_bytes = strtoull(line + 5, NULL, 10);
-        } else if (strncmp(line, "STATE=", 6) == 0) {
-            char* st = line + 6;
-            if (strncmp(st, "WORK_IN_PROGRESS", 16) == 0) m->state = STATE_WIP;
-            else m->state = STATE_COMMITED;
-        } else if (strncmp(line, "BLOCKS=", 7) == 0) {
-            char* s = line + 7;
-            // quitar newline
-            char* nl = strchr(s, '\n');
-            if (nl) *nl = '\0';
-            // contar comas
-            uint32_t count = 0;
-            for (char* p = s; *p; ++p) if (*p == ',') ++count;
-            // si empty string => 0 bloques
-            if (s[0] == '\0') {
-                m->bloques = NULL;
-                m->bloques_count = 0;
-            } else {
-                // count commas -> n commas => n+1 blocks
-                uint32_t nblocks = count + 1;
-                m->bloques = malloc(sizeof(uint32_t) * nblocks);
-                m->bloques_count = 0;
-                char* token = strtok(s, ",");
-                while (token) {
-                    m->bloques[m->bloques_count++] = (uint32_t)atoi(token);
-                    token = strtok(NULL, ",");
-                }
-            }
-        }
-    }
-    fclose(f);
-    return m;
-}
-
-// Guardar metadata a disco
-int metadata_save(char* file, char* tag, metadata_t* m) {
-    char* mpath = metadata_path(file, tag);
-    FILE* f = fopen(mpath, "w");
-    if (!f) {
-        free(mpath);
-        return -1;
-    }
-    fprintf(f, "SIZE=%" PRIu64 "\n", m->size_bytes);
-    fprintf(f, "STATE=%s\n", (m->state == STATE_WIP) ? "WORK_IN_PROGRESS" : "COMMITED");
-    fprintf(f, "BLOCKS=");
-    for (uint32_t i = 0; i < m->bloques_count; ++i) {
-        fprintf(f, "%u", m->bloques[i]);
-        if (i + 1 < m->bloques_count) fprintf(f, ",");
-    }
-    fprintf(f, "\n");
-    fclose(f);
-    free(mpath);
     return 0;
 }
 
@@ -338,6 +253,9 @@ int blocks_index_add(char* hash, uint32_t blocknum) {
 
 // Escribe datos a un bloque físico. Asume que el bloque ya está marcado como usado en el bitmap.
 int write_block_to_disk(uint32_t blocknum, char* data, uint32_t len) {
+    // Se aplica el retardo de acceso a bloque, como lo pide el enunciado
+    aplicar_retardo_acceso_bloque(1);
+
     char* path = block_file_path(blocknum);
     FILE* f = fopen(path, "w");
     if (!f) { free(path); return -1; }
@@ -350,6 +268,9 @@ int write_block_to_disk(uint32_t blocknum, char* data, uint32_t len) {
 
 // Lee datos de un bloque físico. Retorna un buffer con los datos (debería liberarse) y su longitud en out_len. Retorna NULL si no existe.
 char* read_block_from_disk(uint32_t blocknum, uint32_t* out_len) {
+    // Se aplica el retardo de acceso a bloque, como lo pide el enunciado
+    aplicar_retardo_acceso_bloque(1);
+
     char* path = block_file_path(blocknum);
     FILE* f = fopen(path, "r");
     if (!f) { free(path); return NULL; }

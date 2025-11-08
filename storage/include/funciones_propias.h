@@ -19,8 +19,9 @@
 #include <commons/string.h>
 #include <commons/collections/list.h>
 #include <commons/config.h>
-#include "../../utils/include/estructuras.h" 
+#include "fcb.h" 
 #include "../include/utils_storage.h"
+#include <commons/crypto.h> // Para la deduplicación con MD5
 
 extern t_log* logger; 
 extern config_storage* config;

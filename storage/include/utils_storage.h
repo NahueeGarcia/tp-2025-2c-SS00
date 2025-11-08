@@ -19,21 +19,8 @@
 #include <fcntl.h>
 #include <inttypes.h>
 
-// Estructuras
-typedef enum { 
-    STATE_WIP,        // Work In Progress: archivo en construcción
-    STATE_COMMITED    // Archivo finalizado y persistido
-} meta_state;
-
-typedef struct {
-    uint64_t size_bytes;
-    meta_state state;
-    uint32_t* bloques;   // array dinámico de bloques lógicos -> números de bloque físico
-    uint32_t bloques_count;
-} metadata_t;
-
 // --- Constantes del FS (Pueden ir en un archivo de configuración FS) ---
-extern const char* FILES_DIR;   // No trae los valores, averiguar el porque
+extern const char* FILES_DIR;  
 extern const char* BLOCKS_DIR;
 extern const char* BITMAP_FILE;
 extern const char* BLOCKS_INDEX_FILE;
@@ -46,7 +33,6 @@ char* filetag_dir_path(char* file, char* tag);
 char* blocks_dir_path(void);
 char* bitmap_path(void);
 char* blocks_index_path(void);
-char* metadata_path(char* file, char* tag);
 char* block_file_path(uint32_t block_num);
 
 // --- FILESYSTEM & IO ---
@@ -54,11 +40,6 @@ int mkdir_if_not_exists(const char* path, mode_t mode);
 int ensure_dirs_recursive(const char* path, mode_t mode);
 ssize_t write_all(int fd, const void* buf, size_t count);
 int create_fixed_size_file(const char* path, size_t size);
-
-// --- METADATA ---
-void metadata_free(metadata_t* m);
-metadata_t* metadata_load(char* file, char* tag);
-int metadata_save(char* file, char* tag, metadata_t* m);
 
 // ---------- Bitmap helpers  ----------
 uint32_t total_blocks_from_disk(void);
