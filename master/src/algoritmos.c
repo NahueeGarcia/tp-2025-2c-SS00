@@ -126,11 +126,12 @@ void* hilo_aging(void* _) {
 }
 
 void encolar_por_prioridad(Consulta* consulta) {
-    pthread_mutex_lock(&mutex_cola);
+    log_debug(logger, ">> Dentro de encolar_por_prioridad (sin lock interno)");
     t_list* ready = (t_list*) cola_consultas->elements;
     list_add(ready, consulta);
+    log_debug(logger, ">> Consulta agregada a la lista");
     list_sort(ready, cmp_por_prioridad);
-    pthread_mutex_unlock(&mutex_cola);
+    log_debug(logger, ">> Lista ordenada por prioridad");
 }
 
 void reordenar_ready_por_prioridad_locked(void) {

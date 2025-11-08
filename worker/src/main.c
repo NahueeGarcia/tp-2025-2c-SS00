@@ -35,36 +35,35 @@ int main(int argc, char* argv[]) {
     config = configuracion_worker(archivo_config);
 
     // Iniciamos logger
-    t_log* logger = iniciar_logger("worker_logs.log", "WORKER_LOGGER", true, config->log_level);
+    logger = iniciar_logger("worker_logs.log", "WORKER_LOGGER", true, config->log_level);
+
+    queries = list_create();
 
     paginas_modificadas = list_create();
 
-    // Conexión al Master
-    socket_master = crear_conexion(config->ip_master, config->puerto_master);
-    if (socket_master == -1) {
-        log_error(logger, "No se pudo conectar al Master en %s:%s", config->ip_master, config->puerto_master);
-        destruir_config(config);
-        log_destroy(logger);
-        exit(EXIT_FAILURE);
-    }
-    log_debug(logger, "Conexión exitosa al Master en %s:%s", config->ip_master, config->puerto_master);
-    
-    // Conexión al Storage
+    // Conexión al Storage y handshake para obtener tamaño de página
     socket_storage = crear_conexion(config->ip_storage, config->puerto_storage);
     if (socket_storage == -1) {
         log_error(logger, "No se pudo conectar al Storage en %s:%s", config->ip_storage, config->puerto_storage);
-        close(socket_master);
         destruir_config(config);
         log_destroy(logger);
         exit(EXIT_FAILURE);
     }
     log_debug(logger, "Conexión exitosa al Storage en %s:%s", config->ip_storage, config->puerto_storage);
-
-    // Pruebas de envio
-    enviar_id(socket_master, id_worker);
     tamanio_pagina = recibir_tamanio_pagina(socket_storage, id_worker);
-
     log_debug(logger, "Tamaño de página recibido del Storage: %d bytes", tamanio_pagina);
+
+    // Conexión al Master y handshake
+    socket_master = crear_conexion(config->ip_master, config->puerto_master);
+    if (socket_master == -1) {
+        log_error(logger, "No se pudo conectar al Master en %s:%s", config->ip_master, config->puerto_master);
+        close(socket_storage);
+        destruir_config(config);
+        log_destroy(logger);
+        exit(EXIT_FAILURE);
+    }
+    log_debug(logger, "Conexión exitosa al Master en %s:%s", config->ip_master, config->puerto_master);
+    enviar_id(socket_master, id_worker);
 
     // Planteo el ciclo de instrucción
     ejecutar_ciclo_instruccion();
@@ -117,6 +116,23 @@ void destruir_paginas_modificadas(void* elemento) {
 
 void ejecutar_ciclo_instruccion(){
     while(true) {
+        log_debug(logger, "Enviando OP CODE");
+
+        enviar_op_code(socket_master, OP_WORKER_LIBRE);
+
+        log_debug(logger, "Envie OP CODE, esperando proxima tarea...");
+
+        t_op_code op_code = recibir_op_code(socket_master);
+
+        if (op_code != OP_EJECUTAR_QUERY) {
+            log_warning(logger, "Se esperaba OP_EJECUTAR_QUERY pero se recibió %d. Ignorando.", op_code);
+            if (op_code == -1) {
+                log_error(logger, "Se perdió la conexión con el Master.");
+                break;
+            }
+            continue;
+        }
+
         t_solicitud_query* sol_query = recibir_solicitud_query(socket_master);
         if (sol_query == NULL) {
             break;

@@ -42,31 +42,55 @@ void liberar_conexion(int socket_cliente)
 
 int iniciar_servidor(char* puerto)
 {
-	struct addrinfo hints, *servinfo;
+    struct addrinfo hints, *servinfo;
 
-	memset(&hints, 0, sizeof(hints));
-	hints.ai_family = AF_INET;
-	hints.ai_socktype = SOCK_STREAM;
-	hints.ai_flags = AI_PASSIVE;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = AI_PASSIVE;
 
-	getaddrinfo(NULL, puerto, &hints, &servinfo);
+    int res = getaddrinfo(NULL, puerto, &hints, &servinfo);
+    if (res != 0) {
+        fprintf(stderr, "getaddrinfo: %s\n", gai_strerror(res));
+        exit(EXIT_FAILURE);
+    }
 
-	int fd_escucha = socket(servinfo->ai_family,
-                        servinfo->ai_socktype,
-                        servinfo->ai_protocol);
+    int fd_escucha = socket(servinfo->ai_family,
+                            servinfo->ai_socktype,
+                            servinfo->ai_protocol);
+    if (fd_escucha == -1) {
+        perror("socket");
+        freeaddrinfo(servinfo);
+        exit(EXIT_FAILURE);
+    }
 
-	// Asociamos el socket a un puerto
-	bind(fd_escucha, servinfo->ai_addr, servinfo->ai_addrlen);
+    // Activamos el modo escucha del socket
+    if (setsockopt(fd_escucha, SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int)) == -1) {
+        perror("setsockopt");
+        close(fd_escucha);
+        freeaddrinfo(servinfo);
+        exit(EXIT_FAILURE);
+    }
 
-	// Activamos el modo escucha del socket
-	setsockopt(fd_escucha, SOL_SOCKET, SO_REUSEPORT, &(int){1}, sizeof(int));
+    // Asociamos el socket a un puerto
+    if (bind(fd_escucha, servinfo->ai_addr, servinfo->ai_addrlen) == -1) {
+        perror("bind");
+        close(fd_escucha);
+        freeaddrinfo(servinfo);
+        exit(EXIT_FAILURE);
+    }
 
-	// Escuchamos las conexiones entrantes
-	listen(fd_escucha, SOMAXCONN);
+    // Escuchamos las conexiones entrantes
+    if (listen(fd_escucha, SOMAXCONN) == -1) {
+        perror("listen");
+        close(fd_escucha);
+        freeaddrinfo(servinfo);
+        exit(EXIT_FAILURE);
+    }
 
-	freeaddrinfo(servinfo);
+    freeaddrinfo(servinfo);
 
-	return fd_escucha;
+    return fd_escucha;
 }
 
 int esperar_cliente(int socket_servidor)

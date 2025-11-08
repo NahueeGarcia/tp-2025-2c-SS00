@@ -7,11 +7,12 @@ extern t_log* logger;
 t_buffer *crear_buffer() 
 {
     t_buffer *buffer = (t_buffer *)calloc(1, sizeof(t_buffer));
-    if (buffer == NULL)
-    {
-        //log_error(logger, "No se pudo asignar memoria para el buffer");
+    if (buffer == NULL) {
         return NULL;
     }
+    buffer->stream = NULL;
+    buffer->size = 0;
+    buffer->offset = 0;
     return buffer;
 }
 
@@ -25,36 +26,53 @@ void destruir_buffer(t_buffer *buffer)
 
 void buffer_add_uint32(t_buffer *buffer, uint32_t entero) 
 {
-    buffer->stream = realloc(buffer->stream, buffer->size + sizeof(uint32_t));
-    buffer->size += sizeof(uint32_t);
+    void *nuevo_stream = realloc(buffer->stream, buffer->size + sizeof(uint32_t));
+    if (nuevo_stream == NULL) {
+        log_error(logger, "Error en realloc al agregar uint32");
+        return;
+    }
+    buffer->stream = nuevo_stream;
+    
     memcpy(buffer->stream + buffer->offset, &entero, sizeof(uint32_t));
+    buffer->size += sizeof(uint32_t);
     buffer->offset += sizeof(uint32_t);
 }
 
 void buffer_add_uint8(t_buffer *buffer, uint8_t entero) 
 {
-    buffer->stream = realloc(buffer->stream, buffer->size + sizeof(uint8_t));
-    buffer->size += sizeof(uint8_t);
+    void *nuevo_stream = realloc(buffer->stream, buffer->size + sizeof(uint8_t));
+    if (nuevo_stream == NULL) {
+        log_error(logger, "Error en realloc al agregar uint8");
+        return;
+    }
+    buffer->stream = nuevo_stream;
+    
     memcpy(buffer->stream + buffer->offset, &entero, sizeof(uint8_t));
+    buffer->size += sizeof(uint8_t);
     buffer->offset += sizeof(uint8_t);
 }
 
-void buffer_add_string(t_buffer *buffer, char *args)
+void buffer_add_string(t_buffer *buffer, char *string)
 {
-    uint32_t tamanio = 0;
+    uint32_t len = (string == NULL) ? 0 : strlen(string);
+    
+    // Agregar longitud
+    buffer_add_uint32(buffer, len);
 
-    if (args == NULL)
-    {
-        return;
+    // Si hay contenido, agregarlo
+    if (len > 0) {
+        void *nuevo_stream = realloc(buffer->stream, buffer->size + len);
+        if (nuevo_stream == NULL) {
+            log_error(logger, "Error en realloc al agregar string");
+            return;
+        }
+        buffer->stream = nuevo_stream;
+        
+        memcpy(buffer->stream + buffer->offset, string, len);
+        buffer->size += len;
+        buffer->offset += len;
     }
-    char *string = (char *)args;
-    tamanio = strlen(args);
-    buffer_add_uint32(buffer, tamanio);
-    buffer->stream = realloc(buffer->stream, buffer->size + tamanio);
-    memcpy(buffer->stream + buffer->size, string, tamanio);
-    buffer->size += tamanio;
 }
-
 
 bool enviar_op_code(int socket, t_op_code cod){
     ssize_t bytes_enviados = send(socket, &cod, sizeof(t_op_code), 0);
@@ -105,12 +123,48 @@ bool enviar_buffer(int socket, t_buffer *buffer) {
 t_buffer *recibir_buffer(int socket) 
 {
     t_buffer *buffer = crear_buffer();
-    recv(socket, &(buffer->size), sizeof(uint32_t), MSG_WAITALL);
-    if (buffer->size != 0)
+    if (buffer == NULL) {
+        log_error(logger, "Error al crear buffer");
+        return NULL;
+    }
+    
+    ssize_t bytes_recibidos;
+
+    // 1. Recibir el tamaño del buffer
+    bytes_recibidos = recv(socket, &(buffer->size), sizeof(uint32_t), MSG_WAITALL);
+    if (bytes_recibidos != sizeof(uint32_t)) {
+        log_error(logger, "Error al recibir tamaño del buffer (recibidos: %zd)", bytes_recibidos);
+        destruir_buffer(buffer);
+        return NULL;
+    }
+    
+    log_debug(logger, "Tamaño del buffer a recibir: %u bytes", buffer->size);
+
+    // 2. Si hay payload, recibir el stream
+    if (buffer->size > 0)
     {
         buffer->stream = malloc(buffer->size);
-        recv(socket, buffer->stream, buffer->size, MSG_WAITALL);
+        if (buffer->stream == NULL) {
+            log_error(logger, "Error al asignar memoria para stream (%u bytes)", buffer->size);
+            destruir_buffer(buffer);
+            return NULL;
+        }
+        
+        bytes_recibidos = recv(socket, buffer->stream, buffer->size, MSG_WAITALL);
+        if (bytes_recibidos != buffer->size) {
+            log_error(logger, "Error al recibir stream (esperados: %u, recibidos: %zd)", 
+                      buffer->size, bytes_recibidos);
+            destruir_buffer(buffer);
+            return NULL;
+        }
+        
+        log_debug(logger, "Stream recibido correctamente: %u bytes", buffer->size);
     }
+    
+    buffer->offset = 0;
+    
+    log_debug(logger, "Buffer recibido OK: size=%u, offset=%u", buffer->size, buffer->offset);
+
     return buffer;
 }
 
@@ -132,15 +186,17 @@ uint8_t buffer_read_uint8(t_buffer *buffer)
 
 char *buffer_read_string(t_buffer *buffer)
 {
-    char *cadena;
-    uint32_t tamanio;
-
-    tamanio = buffer_read_uint32(buffer);
-    cadena = malloc((tamanio) + 1);
+    uint32_t tamanio = buffer_read_uint32(buffer);
+    
+    char *cadena = malloc(tamanio + 1);
+    if (cadena == NULL) {
+        log_error(logger, "Error al asignar memoria para string");
+        return NULL;
+    }
+    
     memcpy(cadena, buffer->stream + buffer->offset, tamanio);
     buffer->offset += tamanio;
-
-    *(cadena + tamanio) = '\0'; //apunta a la posición justo después del último carácter copiado
+    cadena[tamanio] = '\0';
 
     return cadena;
 }

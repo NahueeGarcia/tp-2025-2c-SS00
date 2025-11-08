@@ -2,6 +2,7 @@
 #define HANDSHAKE_H_
 
 #include "main.h"
+#include "../../utils/include/estructuras.h"
 
 void* atender_cliente(void* argumento);
 void remover_worker_por_socket(int socket);
@@ -12,6 +13,6 @@ void* worker_listener(void* arg);
 void enviar_desalojo(Trabajador* w, Consulta* nueva_consulta);
 void cancelar_queries_por_qc_socket(int socket_qc);
 
-extern proximo_id_consulta;
+extern int proximo_id_consulta;
 
 #endif /* HANDSHAKE_H_ */

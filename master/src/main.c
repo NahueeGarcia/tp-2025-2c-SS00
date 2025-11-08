@@ -125,8 +125,10 @@ int main(int argc, char* argv[]) {
     //aceptar clientes
 
     while (1) {
+        log_debug(logger, "## Main loop: Esperando nueva conexión en el socket de escucha...");
         int *fd_conexion_ptr = malloc(sizeof(int));
         *fd_conexion_ptr = esperar_cliente(fd_escucha);
+        log_debug(logger, "## Main loop: Conexión aceptada (socket %d). Creando hilo para atenderla...", *fd_conexion_ptr);
         pthread_t thread;
         pthread_create(&thread, NULL, atender_cliente, fd_conexion_ptr);
         pthread_detach(thread);

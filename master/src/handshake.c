@@ -3,13 +3,23 @@
 #include "../include/algoritmos.h"
 
 int recv_all(int fd, void* buf, size_t len) {
+    printf("## recv_all: intentando recibir %zu bytes en socket %d\n", len, fd);
+    fflush(stdout);
     size_t got = 0; 
     ssize_t n;
     while (got < len) {
         n = recv(fd, (char*)buf + got, len - got, 0);
-        if (n <= 0) return -1;
+        printf("## recv_all: recv() en socket %d devolvió %zd\n", fd, n);
+        fflush(stdout);
+        if (n <= 0) {
+            printf("## recv_all: recv() en socket %d falló o conexión cerrada. Saliendo.\n", fd);
+            fflush(stdout);
+            return -1;
+        }
         got += (size_t)n;
     }
+    printf("## recv_all: socket %d recibido exitosamente %zu bytes.\n", fd, len);
+    fflush(stdout);
     return 0;
 }
 
@@ -102,6 +112,8 @@ void* atender_cliente(void* argumento){
         close(socket_cliente);
         return NULL;
     }
+    printf("## atender_cliente: socket %d recibió op_code %d\n", socket_cliente, op_code);
+    fflush(stdout);
 
     //HANDSHAKE WORKER 
     if (op_code == OP_HANDSHAKE_WORKER) {    
@@ -131,59 +143,105 @@ void* atender_cliente(void* argumento){
         pthread_create(&hilo_listener, NULL, worker_listener, trabajador);
         pthread_detach(hilo_listener);
         
+        /*
         char sink;
-        while (recv(socket_cliente, &sink, 1, 0) > 0) { /* no-op */ }
+        while (recv(socket_cliente, &sink, 1, 0) > 0) {  no-op  }
 
         remover_worker_por_socket(socket_cliente);
         close(socket_cliente);
+        */
         return NULL;
     }
 
 
     //HADCHAKE QUERY CONTROL 
     else if (op_code == OP_EJECUTAR_QUERY) { 
+        log_debug(logger, "## atender_cliente: op_code %d reconocido como OP_EJECUTAR_QUERY. Procesando...", op_code);
+        
         t_buffer* buffer = recibir_buffer(socket_cliente);
         if (!buffer) {
             log_error(logger, "Error recibiendo buffer del Query Control (socket %d)", socket_cliente);
             close(socket_cliente);
             return NULL;
         }
-
+        
+        log_debug(logger, "Buffer recibido: size=%u, offset=%u", buffer->size, buffer->offset);
+        
+        // CRÍTICO: Verificar que buffer_read_string no devuelva NULL
         char* archivo_query = buffer_read_string(buffer);
+        if (archivo_query == NULL) {
+            log_error(logger, "Error: buffer_read_string devolvió NULL (socket %d)", socket_cliente);
+            destruir_buffer(buffer);
+            close(socket_cliente);
+            return NULL;
+        }
+        
+        log_debug(logger, "Archivo query leído: '%s' (offset actual: %u)", archivo_query, buffer->offset);
+        
+        // Verificar que haya espacio para leer la prioridad
+        if (buffer->offset + sizeof(uint32_t) > buffer->size) {
+            log_error(logger, "Error: no hay suficientes bytes para leer prioridad (offset=%u, size=%u)", 
+                    buffer->offset, buffer->size);
+            free(archivo_query);
+            destruir_buffer(buffer);
+            close(socket_cliente);
+            return NULL;
+        }
+        
         uint32_t prioridad = buffer_read_uint32(buffer);
+        log_debug(logger, "Prioridad leída: %u (offset final: %u)", prioridad, buffer->offset);
+        
         destruir_buffer(buffer);
-
+        log_debug(logger, ">> Buffer destruido");
+        
         Consulta* consulta = malloc(sizeof(Consulta));
+        if (consulta == NULL) {
+            log_error(logger, "Error al asignar memoria para Consulta");
+            free(archivo_query);
+            close(socket_cliente);
+            return NULL;
+        }
+        log_debug(logger, ">> Consulta malloc OK");
+        
+        log_debug(logger, ">> Intentando lock mutex_id_consulta...");
         pthread_mutex_lock(&mutex_id_consulta);
+        log_debug(logger, ">> Lock mutex_id_consulta adquirido");
         consulta->id = proximo_id_consulta++;
         pthread_mutex_unlock(&mutex_id_consulta);
-
+        log_debug(logger, ">> ID asignado: %d, mutex liberado", consulta->id);
+        
         consulta->prioridad = (int)prioridad;
         consulta->estado = READY;
         consulta->program_counter = 0;
+        
+        // Copiar de forma segura
         strncpy(consulta->descripcion, archivo_query, sizeof(consulta->descripcion) - 1);
         consulta->descripcion[sizeof(consulta->descripcion) - 1] = '\0';
         consulta->socket_qc = socket_cliente;
+        
         free(archivo_query);
-
+        log_debug(logger, ">> Consulta inicializada, archivo_query liberado");
+        
+        log_debug(logger, ">> Intentando lock mutex_cola...");
         pthread_mutex_lock(&mutex_cola);
-        if (strcmp(config->algoritmo_planificacion, "PRIORIDADES") == 0)
+        log_debug(logger, ">> Lock mutex_cola adquirido");
+        
+        if (strcmp(config->algoritmo_planificacion, "PRIORIDADES") == 0) {
+            log_debug(logger, ">> Llamando encolar_por_prioridad...");
             encolar_por_prioridad(consulta);
-        else
+            log_debug(logger, ">> encolar_por_prioridad terminó");
+        } else {
+            log_debug(logger, ">> Llamando queue_push...");
             queue_push(cola_consultas, consulta);
+            log_debug(logger, ">> queue_push terminó");
+        }
+        
         pthread_mutex_unlock(&mutex_cola);
-
+        log_debug(logger, ">> mutex_cola liberado");
+        
         log_warning(logger, "## Se conecta un Query Control (socket %d) -> Encolada '%s' con prioridad %d (Id %d)",
-                 socket_cliente, consulta->descripcion, consulta->prioridad, consulta->id);
-
-        // Mantener conexión abierta para detectar desconexión del QC
-        char sink;
-        while (recv(socket_cliente, &sink, 1, 0) > 0) { /* no-op */ }
-        log_info(logger, "## Se desconecta un Query Control (socket %d)", socket_cliente);
-
-        cancelar_queries_por_qc_socket(socket_cliente);
-
-        close(socket_cliente);
+                    socket_cliente, consulta->descripcion, consulta->prioridad, consulta->id);
+        
         return NULL;
     }
     

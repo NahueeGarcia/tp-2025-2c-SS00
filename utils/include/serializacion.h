@@ -36,6 +36,6 @@ bool enviar_buffer(int socket, t_buffer *buffer);
 
 t_op_code recibir_op_code(int socket);
 void buffer_add_uint8(t_buffer *buffer, uint8_t entero);
-void buffer_add_string(t_buffer *buffer, char *args);
+void buffer_add_string(t_buffer *buffer, char *string);
 
 #endif // SERIALIZACION_H

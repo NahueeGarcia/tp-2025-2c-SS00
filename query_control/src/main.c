@@ -83,7 +83,7 @@ void enviar_datos_master(char* archivo_query, int prioridad, int socket){
     // Log Obligatorio
     log_info(logger, "## Solicitud de ejecución de Query: <%s>, prioridad: <%i>", archivo_query, prioridad);
 
-    destruir_buffer(buffer); 
+    destruir_buffer(buffer);
 }
 
 void recibir_mensajes_master(int socket){
