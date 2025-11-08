@@ -24,7 +24,7 @@ int crear_superblock(const char* path, t_log* logger) {
     if (!f) { log_error(logger, "fopen superblock: %s", strerror(errno)); return -1; }
     fprintf(f, "FS_SIZE=4096\nBLOCK_SIZE=128\n");
     fclose(f);
-    log_info(logger, "Creado %s", path);
+    log_debug(logger, "Creado %s", path);
     return 0;
 }
 
@@ -34,7 +34,7 @@ int crear_bitmap(const char* path, t_log* logger) {
     uint8_t bit = 0;
     fwrite(&bit, sizeof(uint8_t), 1, f);
     fclose(f);
-    log_info(logger, "Creado %s", path);
+    log_debug(logger, "Creado %s", path);
     return 0;
 }
 
@@ -42,7 +42,7 @@ int crear_blocks_hash_index(const char* path, t_log* logger) {
     FILE* f = fopen(path, "w");
     if (!f) { log_error(logger, "fopen bhi: %s", strerror(errno)); return -1; }
     fclose(f);
-    log_info(logger, "Creado %s", path);
+    log_debug(logger, "Creado %s", path);
     return 0;
 }
 
@@ -55,13 +55,13 @@ int crear_block0_y_metadata_inicial(const char* punto_montaje, t_log* logger) {
     FILE* b0 = fopen(block0, "w");
     if (!b0) { log_error(logger, "fopen block0: %s", strerror(errno)); return -1; }
     fclose(b0);
-    log_info(logger, "Creado %s", block0);
+    log_debug(logger, "Creado %s", block0);
 
     FILE* meta = fopen(metadata, "w");
     if (!meta) { log_error(logger, "fopen metadata: %s", strerror(errno)); return -1; }
     fprintf(meta, "TAMAÑO=0\nESTADO=WORK_IN_PROGRESS\nBLOCKS=[]\n");
     fclose(meta);
-    log_info(logger, "Creado %s", metadata);
+    log_debug(logger, "Creado %s", metadata);
 
     // Hardlink lógico
     unlink(logical0);
@@ -74,7 +74,7 @@ int crear_block0_y_metadata_inicial(const char* punto_montaje, t_log* logger) {
         }
     }
 
-    log_info(logger, "Creado enlace lógico %s -> %s", logical0, block0);
+    log_debug(logger, "Creado enlace lógico %s -> %s", logical0, block0);
     return 0;
 }
 
@@ -107,7 +107,7 @@ int leer_superblock_y_recrear_bitmap(const char* superblock_path, const char* bi
     }
     close(fd);
     free(bm);
-    log_info(logger, "Bitmap listo (%s) bytes=%zu, bit0=1", bitmap_path, bm_bytes);
+    log_debug(logger, "Bitmap listo (%s) bytes=%zu, bit0=1", bitmap_path, bm_bytes);
     return 0;
 }
 
@@ -120,7 +120,7 @@ int crear_bloques_fisicos(const char* blocks_dir, int qty, int block_size, t_log
             return -1;
         }
     }
-    log_info(logger, "Creados %d bloques físicos en %s (BLOCK_SIZE=%d)", qty, blocks_dir, block_size);
+    log_debug(logger, "Creados %d bloques físicos en %s (BLOCK_SIZE=%d)", qty, blocks_dir, block_size);
     return 0;
 }
 
@@ -149,7 +149,7 @@ int rellenar_block0_y_actualizar_metadata(const char* punto_montaje, int block_s
     fprintf(meta_fix, "TAMAÑO=%d\nBLOCKS=[0]\nESTADO=COMMITED\n", block_size);
     fclose(meta_fix);
 
-    log_info(logger, "Metadata corregida en %s (size=%d, blocks=[0], estado=COMMITED)", metadata, block_size);
+    log_debug(logger, "Metadata corregida en %s (size=%d, blocks=[0], estado=COMMITED)", metadata, block_size);
     return 0;
 }
 
@@ -165,7 +165,7 @@ int forzar_hardlink_logico(const char* punto_montaje, t_log* logger) {
             log_error(logger, "No se pudo forzar hard link (%s -> %s): %s", logical0, block0, strerror(errno));
             return -1;
         }
-        log_info(logger, "Reemplazado symlink por hard link %s -> %s", logical0, block0);
+        log_debug(logger, "Reemplazado symlink por hard link %s -> %s", logical0, block0);
     }
     return 0;
 }
@@ -173,7 +173,7 @@ int forzar_hardlink_logico(const char* punto_montaje, t_log* logger) {
 // --- Función principal --- //
 
 void inicializar_estructura(char* punto_montaje, t_log* logger) {
-    log_info(logger, "Inicializando Storage en %s", punto_montaje);
+    log_debug(logger, "Inicializando Storage en %s", punto_montaje);
 
     char superblock_path[PATH_MAX], bitmap_path[PATH_MAX], bhi_path[PATH_MAX], blocks_dir[PATH_MAX];
     snprintf(superblock_path, sizeof(superblock_path), "%s/superblock.config", punto_montaje);
@@ -193,5 +193,5 @@ void inicializar_estructura(char* punto_montaje, t_log* logger) {
     if (rellenar_block0_y_actualizar_metadata(punto_montaje, block_size, logger) < 0) return;
     if (forzar_hardlink_logico(punto_montaje, logger) < 0) return;
 
-    log_info(logger, "Estructura creada correctamente");
+    log_debug(logger, "Estructura creada correctamente");
 }
