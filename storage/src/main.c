@@ -7,62 +7,6 @@ t_log* logger;
 
 int main(int argc, char* argv[]) {
 
-    /*
-    typedef struct
-    {
-        // Configuracion general del Storage
-        t_config* config;
-        char* puerto_escucha;
-        char* fresh_start;
-        char* punto_montaje;
-        int retardo_operacion;
-        int retardo_acceso_bloque;
-        t_log_level log_level;
-
-        // Configuracion del superblock 
-        int* block_size;
-        int* fs_size;
-
-        // Configuracion del blocks_hash_index
-        char* archivos_hasheados[];   // Pensar si esto debe ser un array dinamico o directamente si es necesario
-
-    } config_storage;
-
-
-    config_storage* configuracion_storage(char* archivo_config){
-    
-        config_storage* config = malloc(sizeof(config_storage));
-        if (config == NULL) {
-            perror("malloc");
-            exit(EXIT_FAILURE);
-        }
-
-        config->config = iniciar_config(archivo_config);
-        config->puerto_escucha = config_get_string_value(config->config, "PUERTO_ESCUCHA");
-        config->fresh_start = config_get_string_value(config->config, "FRESH_START");
-        config->punto_montaje = config_get_string_value(config->config, "PUNTO_MONTAJE");
-        config->retardo_operacion = config_get_int_value(config->config, "RETARDO_OPERACION");
-        config->retardo_acceso_bloque = config_get_int_value(config->config, "RETARDO_ACCESO_BLOQUE");
-
-        char* log_level_str = config_get_string_value(config->config, "LOG_LEVEL");
-        config->log_level = log_level_from_string(log_level_str);
-
-        // Obtenemos las rutas de donde esta cada config adicional
-        char* superblock_path = string_from_format("%s/superblock.config", config->punto_montaje);
-        char* hash_index_path = string_from_format("%s/blocks_hash_index.config", config->punto_montaje);
-
-        config->block_size = config_get_int_value(config->config, "BLOCK_SIZE");   // Esto hay que obtenerlo con el path que acabo de crear (superblock_path)
-        config->fs_size = config_get_int_value(config->config, "FS_SIZE");         // Este lo mismo
-
-        // Esta funcion hay que pensarla un poco y si es que la usamos
-        //config->archivos_hasheados = config_get_array_value(config->config, "ARCHIVOS_HASHEADOS"); // Esto hay que obtenerlo con el path que acabo de crear (hash_index_path)
-
-
-        return config;
-    }
-    
-    */
-
     // Argumentos
     if(argc != 2){
         printf("Uso: %s [archivo_config] \n", argv[0]);
@@ -139,6 +83,31 @@ config_storage* configuracion_storage(char* archivo_config){
 
     char* log_level_str = config_get_string_value(config->config, "LOG_LEVEL");
     config->log_level = log_level_from_string(log_level_str);
+
+    // Obtenemos la ruta del superbloque
+    char* superblock_path = string_from_format("%s/superblock.config", config->punto_montaje);
+
+    // Creamos un config temporal para el superbloque
+    t_config* superblock_config = iniciar_config(superblock_path);
+
+    if (superblock_config != NULL) {
+        // Si el archivo existe, leemos los valores
+        config->block_size = config_get_int_value(superblock_config, "BLOCK_SIZE");
+        config->fs_size = config_get_int_value(superblock_config, "FS_SIZE");
+        config_destroy(superblock_config);
+    } else {
+        // Si el archivo no existe (puede ser en un fresh_start), asignamos valores por defecto.
+        // La funcion inicializar_estructura se encargara de crearlo con los valores correctos.
+        config->block_size = 0;
+        config->fs_size = 0;
+    }
+
+    free(superblock_path);
+
+    // El manejo de hash_index_path seria similar si se necesitara.
+    // char* hash_index_path = string_from_format("%s/blocks_hash_index.config", config->punto_montaje);
+    // ...
+    // free(hash_index_path);
 
     return config;
 }

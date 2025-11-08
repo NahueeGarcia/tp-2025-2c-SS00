@@ -1,6 +1,4 @@
 #include "../include/atender_cliente.h"
-#include "../../utils/include/paquete.h"
-#include "../../utils/include/serializacion.h"
 
 // OP_STORAGE_OK     <----- Esto envia al worker que la operacion fue exitosa
 // OP_STORAGE_ERROR    <----- Esto envia al worker que la operacion fallo
@@ -15,12 +13,6 @@
 }
 */
 
-// Revisar si esto se usa o no
-#ifndef MSG_NOSIGNAL
-#define MSG_NOSIGNAL 0
-#endif
-// Hasta aca revisar
-
 
 static int g_cantidad_workers = 0;
 static pthread_mutex_t g_mutex_workers = PTHREAD_MUTEX_INITIALIZER;
@@ -30,9 +22,8 @@ void* atender_cliente(void* arg) {
     int socket_cliente = *(int*)arg;
     free(arg);
 
-    // El tamaño de bloque ahora se obtiene de la configuración global
-    //int block_size = config->BLOCK_SIZE;  // Esto hay que programarlo para que lo obtenga dinamicamente (no sirve de momento)
-    int block_size = 4096;
+    int block_size = config->block_size;  // Revisar si compila bien o hay que traerlo de otro lado
+    //int block_size = 4096;
     int id_worker;
 
     // Handshake con el cliente (worker)

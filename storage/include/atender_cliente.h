@@ -27,14 +27,15 @@
 #include "../../utils/include/obtener_valores_config.h"
 #include "../../utils/include/estructuras.h" 
 #include "../../utils/include/serializacion.h"
+#include "../include/main.h"
+#include "../../utils/include/paquete.h"
+#include "../../utils/include/serializacion.h"
 
 
 extern t_log* logger;
-
+extern config_storage* config;
 
 void* atender_cliente(void* arg);
-
-
 
 
 #endif
