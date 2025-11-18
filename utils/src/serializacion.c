@@ -89,8 +89,8 @@ t_op_code recibir_op_code(int socket){
     return cod;
 }
 
-bool enviar_pid(int socket, uint32_t pid) {
-    ssize_t bytes_enviados = send(socket, &pid, sizeof(uint32_t), 0);
+bool enviar_query_id(int socket, uint32_t id) {
+    ssize_t bytes_enviados = send(socket, &id, sizeof(uint32_t), 0);
     return bytes_enviados == sizeof(uint32_t);
 }
 
