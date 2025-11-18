@@ -69,7 +69,7 @@ void cancelar_queries_por_qc_socket(int socket_qc) {
             //sacar de ready -> exit cancelada 
             list_remove(ready, i);
             pthread_mutex_unlock(&mutex_cola);
-            log_info(logger, "## Se cancela la Query %d por desconexión del Query Control.", c->id);
+            log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d", c->id, c->prioridad, list_size(lista_trabajadores));
             c->estado = EXIT;
             qc_notificar_fin_error(c);
             free(c);
@@ -90,13 +90,15 @@ void cancelar_queries_por_qc_socket(int socket_qc) {
     }
 
     if(victima){
+        pthread_mutex_lock(&victima->mutex);
         //pedir desalojo y marcal cancelada para no encolar cuando llegue op_desalojo_ok
         marcar_cancelada(victima->ejecutando->id);
         int op = OP_DESALOJAR;
         //enviar_op_code();
         enviar_op_code(victima->socket, op); 
-        log_info(logger, "## Se solicita desalojo de la Query %d por desconexión del Query Control.",
-                 victima->ejecutando->id);
+        log_info(logger, "## Se desaloja la Query %d (prioridad %d) del Worker %d - Motivo: DESCONEXION",
+                 victima->ejecutando->id, victima->ejecutando->prioridad, victima->worker_id);
+        pthread_mutex_unlock(&victima->mutex);
     }
     pthread_mutex_unlock(&mutex_trabajadores);
 }
@@ -132,11 +134,12 @@ void* atender_cliente(void* argumento){
         trabajador->socket = socket_cliente;
         trabajador->worker_id = worker_id;
         trabajador-> ejecutando=NULL;
+        pthread_mutex_init(&trabajador->mutex, NULL); // Inicializar el mutex
         list_add(lista_trabajadores, trabajador);
         int total = list_size(lista_trabajadores);
         pthread_mutex_unlock(&mutex_trabajadores);
 
-        log_info(logger, "## Se conecta un Worker (socket %d) - Cantidad total de Workers: %d",
+        log_info(logger, "## Se conecta el Worker %d - Cantidad total de Workers: %d",
                  worker_id, total);
 
         pthread_t hilo_listener;
@@ -239,8 +242,8 @@ void* atender_cliente(void* argumento){
         pthread_mutex_unlock(&mutex_cola);
         log_debug(logger, ">> mutex_cola liberado");
         
-        log_warning(logger, "## Se conecta un Query Control (socket %d) -> Encolada '%s' con prioridad %d (Id %d)",
-                    socket_cliente, consulta->descripcion, consulta->prioridad, consulta->id);
+        log_warning(logger, "## Se conecta un Query Control para ejecutar la Query %s con prioridad %d - Id asignado: %d. Nivel multiprocesamiento %d",
+                    consulta->descripcion, consulta->prioridad, consulta->id, list_size(lista_trabajadores));
         
         return NULL;
     }
@@ -254,7 +257,7 @@ void* atender_cliente(void* argumento){
 }
 
 //remover worker al desconectarse 
-void remover_worker_por_socket(int socket) {
+void remover_worker_por_socket(int socket, Consulta* query_finalizada) {
     pthread_mutex_lock(&mutex_trabajadores);
 
     // Buscar el índice del worker por su socket
@@ -269,7 +272,12 @@ void remover_worker_por_socket(int socket) {
     //con  list_remove lo sacamos de la lista 
     if (idx >= 0) {
         Trabajador* t = list_remove(lista_trabajadores, idx);
-        log_info(logger, "## Se desconecta el Worker %d - Cantidad total de Workers: %d", t->worker_id, list_size(lista_trabajadores));
+        if (query_finalizada) {
+            log_info(logger, "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d", t->worker_id, query_finalizada->id, list_size(lista_trabajadores));
+        } else {
+            log_info(logger, "## Se desconecta el Worker %d - Cantidad total de Workers: %d", t->worker_id, list_size(lista_trabajadores));
+        }
+        pthread_mutex_destroy(&t->mutex); // Destruir el mutex
         free(t); // liberar la memoria del worker
     }
 
@@ -279,9 +287,11 @@ void remover_worker_por_socket(int socket) {
 void asignar_a_worker(Trabajador* w, Consulta* c){
     if(!w || !c) return;
 
+    pthread_mutex_lock(&w->mutex);
     //actualizo estado interno
     w->ejecutando = c;
     c->estado = EXEC;
+    pthread_mutex_unlock(&w->mutex);
 
     // Armo y envío buffer con los datos de la query
     enviar_op_code(w->socket, OP_EJECUTAR_QUERY);
@@ -294,8 +304,8 @@ void asignar_a_worker(Trabajador* w, Consulta* c){
     destruir_buffer(buffer);
 
 
-    log_info(logger, "## Se envía la Query %d ('%s', prioridad %d) al Worker %d",
-             c->id, c->descripcion,c->prioridad, w->worker_id);
+    log_info(logger, "## Se envía la Query %d (prioridad %d) al Worker %d",
+             c->id, c->prioridad, w->worker_id);
 }
 
 void qc_notificar_fin_ok(Consulta* c) {
@@ -331,10 +341,14 @@ void* worker_listener(void* arg){
             pthread_mutex_unlock(&mutex_workers_libres);
         }
         
-        else if (op_code == OP_FIN_QUERY_OK) {
+        else if (op_code == OP_NOTIFICAR_FIN_QUERY) {
             uint32_t id;
-            recv(w->socket, &id, sizeof(uint32_t), MSG_WAITALL);
+            if (recv(w->socket, &id, sizeof(uint32_t), MSG_WAITALL) != sizeof(uint32_t)) {
+                log_error(logger, "Fallo al recibir el ID de la query del worker %d", w->worker_id);
+                break; // Salir del bucle para manejar la desconexión
+            }
         
+            pthread_mutex_lock(&w->mutex);
             if (w->ejecutando && w->ejecutando->id == id) {
                 log_info(logger, "## Se terminó la Query %d en el Worker %d", id, w->worker_id);
 
@@ -346,6 +360,7 @@ void* worker_listener(void* arg){
             } else {
                 log_warning(logger, "Worker %d envió FIN_OK para Query %d que no coincide con la actual.", w->worker_id, id);
             }
+            pthread_mutex_unlock(&w->mutex);
         }
         
         else if (op_code == OP_DESALOJO_OK) {
@@ -360,7 +375,7 @@ void* worker_listener(void* arg){
             uint32_t pc = buffer_read_uint32(buffer);
             destruir_buffer(buffer);
 
-
+            pthread_mutex_lock(&w->mutex);
             if (w->ejecutando && w->ejecutando->id == (int)id) {
                 w->ejecutando->program_counter = pc;
 
@@ -377,6 +392,7 @@ void* worker_listener(void* arg){
                 }
                 w->ejecutando = NULL;
             }
+            pthread_mutex_unlock(&w->mutex);
         }
 
         else {
@@ -384,14 +400,18 @@ void* worker_listener(void* arg){
         }
     }
     
-    if (w->ejecutando) {
-        log_warning(logger, "Worker %d se desconectó mientras ejecutaba Query %d. Se finaliza con error.", w->worker_id, w->ejecutando->id);
-        qc_notificar_fin_error(w->ejecutando);
-        free(w->ejecutando);
-        w->ejecutando = NULL;
+    pthread_mutex_lock(&w->mutex);
+    Consulta* query_afectada = w->ejecutando;
+    w->ejecutando = NULL; // Asegurarse de que no se acceda más a esta query a través del worker
+    pthread_mutex_unlock(&w->mutex);
+
+    remover_worker_por_socket(w->socket, query_afectada);
+
+    if (query_afectada) {
+        qc_notificar_fin_error(query_afectada);
+        free(query_afectada);
     }
 
-    remover_worker_por_socket(w->socket);
     close(w->socket);
     return NULL;
 }
@@ -401,11 +421,12 @@ void enviar_desalojo(Trabajador* w, Consulta* nueva_consulta) {
     if (!w || !w->ejecutando) return;
     int op = OP_DESALOJAR;
     enviar_op_code(w->socket, op);  // usa tu wrapper de commons o send()
+
+    pthread_mutex_lock(&w->mutex);
     log_info(logger,
-             "## Se desaloja la Query %d (prioridad %d) para ejecutar la Query %d (prioridad %d) en el Worker %d",
+             "## Se desaloja la Query %d (prioridad %d) del Worker %d - Motivo: PRIORIDAD",
              w->ejecutando->id,
              w->ejecutando->prioridad,
-             nueva_consulta->id,
-             nueva_consulta->prioridad,
              w->worker_id);
+    pthread_mutex_unlock(&w->mutex);
 }

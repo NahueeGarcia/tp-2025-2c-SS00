@@ -36,6 +36,7 @@ typedef struct{
     int socket;
     int worker_id;
     Consulta* ejecutando;
+    pthread_mutex_t mutex;
 } Trabajador;
 
 extern config_master* config;
