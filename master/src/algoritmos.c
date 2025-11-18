@@ -115,8 +115,12 @@ void* hilo_aging(void* _) {
         t_list* ready = (t_list*)cola_consultas->elements;
         for (int i = 0; i < list_size(ready); i++) {
             Consulta* c = list_get(ready, i);
+            int prioridad_anterior = c->prioridad;
             if (c->prioridad > 0) { 
                 c->prioridad--;
+                if (c->prioridad != prioridad_anterior) {
+                    log_info(logger, "##%d Cambio de prioridad: %d - %d", c->id, prioridad_anterior, c->prioridad);
+                }
             }
         }
         reordenar_ready_por_prioridad_locked();
