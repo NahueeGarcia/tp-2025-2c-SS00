@@ -511,6 +511,7 @@ void worker_delete(char* file, char* tag, int query_id, int socket){
 
 void worker_end(int socket, int query_id){
     enviar_op_code(socket, OP_NOTIFICAR_FIN_QUERY);
+    enviar_query_id(socket, query_id);
     eliminar_query(query_id);
 }
 

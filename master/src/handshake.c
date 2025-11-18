@@ -310,18 +310,32 @@ void asignar_a_worker(Trabajador* w, Consulta* c){
 
 void qc_notificar_fin_ok(Consulta* c) {
     if (c->socket_qc <= 0) return;
-    int op = OP_QC_FIN_OK;
-    send(c->socket_qc, &op, sizeof(int), MSG_NOSIGNAL);
-    uint32_t id = (uint32_t)c->id;
-    send(c->socket_qc, &id, sizeof(uint32_t), MSG_NOSIGNAL);
+    
+    enviar_op_code(c->socket_qc, OP_QC_FIN_OK);
+    
+    // Hardcodeado
+    char* ok = "Todo OK";
+
+    t_buffer* buffer = crear_buffer();
+    buffer_add_string(buffer, ok);
+    enviar_buffer(c->socket_qc, buffer);
+
+    destruir_buffer(buffer);
 }
 
 void qc_notificar_fin_error(Consulta* c) {
     if (c->socket_qc <= 0) return;
-    int op = OP_QC_FIN_ERROR;
-    send(c->socket_qc, &op, sizeof(int), MSG_NOSIGNAL);
-    uint32_t id = (uint32_t)c->id;
-    send(c->socket_qc, &id, sizeof(uint32_t), MSG_NOSIGNAL);
+    
+    enviar_op_code(c->socket_qc, OP_QC_FIN_ERROR);
+    
+    // Hardcodeado
+    char* error = "Error";
+
+    t_buffer* buffer = crear_buffer();
+    buffer_add_string(buffer, error);
+    enviar_buffer(c->socket_qc, buffer);
+
+    destruir_buffer(buffer);
 }
 
 //hilo listener de worker 

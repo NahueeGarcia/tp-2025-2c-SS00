@@ -108,7 +108,17 @@ void recibir_mensajes_master(int socket){
             free(contenido);
             destruir_buffer(buffer);
         }
-        else if(op_code == OP_FINALIZAR_QUERY){
+        else if(op_code == OP_QC_FIN_OK){
+            t_buffer* buffer = recibir_buffer(socket);
+            char* motivo = buffer_read_string(buffer);
+            // Log Obligatorio
+            log_info(logger, "## Query Finalizada - <%s>", motivo);
+
+            free(motivo);
+            destruir_buffer(buffer);
+            break;
+        }
+        else if(op_code == OP_QC_FIN_ERROR){
             t_buffer* buffer = recibir_buffer(socket);
             char* motivo = buffer_read_string(buffer);
             // Log Obligatorio
