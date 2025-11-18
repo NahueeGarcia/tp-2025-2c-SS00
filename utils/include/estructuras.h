@@ -33,7 +33,9 @@ typedef enum
     OP_DESALOJAR,         
     OP_DESALOJO_OK,        
     OP_QC_FIN_OK,      
-    OP_QC_FIN_ERROR   
+    OP_QC_FIN_ERROR,
+    OP_STORAGE_OK,
+    OP_STORAGE_ERROR   
 } t_op_code;
 
 // -------CONFIGURACIONES----------
@@ -71,6 +73,8 @@ typedef struct
 typedef struct
 {
     t_config* config;
+    int block_size;
+    int fs_size;
     char* puerto_escucha;
     char* fresh_start;
     char* punto_montaje;
