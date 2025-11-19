@@ -44,7 +44,6 @@ void* atender_cliente(void* arg) {
         t_op_code instruccion;
         uint32_t query_id;  // El QUERY_ID ahora se recibe en cada operación
 
-        // Recibimos el id de la query    <----- Esto es lo nuevo que agregue
         size_t bytes = recv(socket_cliente, &query_id, sizeof(uint32_t), MSG_WAITALL);
         if (bytes <= 0) {
             log_warning(logger, "Worker %d desconectado.", id_worker);
@@ -77,7 +76,7 @@ void* atender_cliente(void* arg) {
                 int resultado = storage_create(file, tag, tamanio);
 
                 // Discriminar si se termino bien y mandar el op_code bien o mal
-                enviar_op_code(socket_cliente, resultado == 0 ? OP_STORAGE_OK : OP_STORAGE_ERROR);   // Revisar si aca no da error
+                enviar_op_code(socket_cliente, resultado == 0 ? OP_STORAGE_OK : OP_STORAGE_ERROR); 
 
                 if(resultado == 0) {
                     log_info(logger, "##%u - File Creado %s:%s", query_id, file, tag);
@@ -116,8 +115,7 @@ void* atender_cliente(void* arg) {
                 char* file = buffer_read_string(buffer);
                 char* tag = buffer_read_string(buffer);
                 uint32_t longitud = 0;
-                // char* contenido = buffer_read_bytes(buffer, &longitud);  // <---------- Aca esta la funcion que no esta creada
-                char* contenido = "b"; // Borrar esto
+                char* contenido = buffer_read_bytes(buffer, &longitud); 
                 log_debug(logger, "[Query %u] WRITE: File=%s, Tag=%s, Bloque Lógico=%u, Longitud=%u", query_id, file, tag, bloque_logico, longitud);
 
                 int resultado = storage_write_block(file, tag, bloque_logico, contenido, longitud);
@@ -144,20 +142,20 @@ void* atender_cliente(void* arg) {
 
                 log_debug(logger, "[Query %u] READ: File=%s, Tag=%s, Bloque Lógico=%u", query_id, file, tag, bloque_logico);
 
-                char* datos = storage_read_block(file, tag, bloque_logico, &out_longitud);
+                void* datos = storage_read_block(file, tag, bloque_logico, &out_longitud); 
 
-                t_buffer* respuesta = crear_buffer();
                 if (datos != NULL) {
-                    //buffer_add_op_code(respuesta, OP_STORAGE_OK);   // <---------- Aca esta la funcion que no esta creada (implementar mas adelante con buffer_add_string)
-                    //buffer_add_bytes(respuesta, datos, out_longitud);  // <---------- Aca esta la funcion que no esta creada (implementar mas adelante con buffer_add_int)
+                    enviar_op_code(socket_cliente, OP_STORAGE_OK); 
+                    t_buffer* respuesta = crear_buffer();
+                    buffer_add_bytes(respuesta, datos, out_longitud); 
+                    enviar_buffer(socket_cliente, respuesta); 
+                    destruir_buffer(respuesta); 
                     log_info(logger, "##%u - Bloque Lógico Leído %s:%s - Número de Bloque: %u", query_id, file, tag, bloque_logico);
-                    free(datos);
+                    free(datos); 
                 } else {
-                    // buffer_add_op_code(respuesta, OP_STORAGE_ERROR);   // <---------- Aca esta la funcion que no esta creada
-                    printf("Borrar este comentario"); // Hay que borrar esto
+                    enviar_op_code(socket_cliente, OP_STORAGE_ERROR); 
+                    log_error(logger, "##%u - Fallo al leer Bloque Lógico %u de %s:%s", query_id, bloque_logico, file, tag);
                 }
-                enviar_buffer(socket_cliente, respuesta);
-                destruir_buffer(respuesta);
 
                 free(file);
                 free(tag);
