@@ -106,19 +106,19 @@ void* atender_cliente(void* arg) {
                 free(tag);
                 break;
             }
-            case OP_ENVIAR_PAGINA: { // WRITE
+            case OP_PERSISTIR_PAGINA: { // WRITE
                 aplicar_retardo_operacion();
                 // Se elimina el retardo de acceso a bloque de aquí, porque se moverá a las funciones de acceso a disco (read/write_block_from_disk)
                 // para asegurar que se aplique en TODAS las lecturas/escrituras del FS.
 
-                uint32_t bloque_logico = buffer_read_uint32(buffer);
                 char* file = buffer_read_string(buffer);
                 char* tag = buffer_read_string(buffer);
-                uint32_t longitud = 0;
-                char* contenido = buffer_read_bytes(buffer, &longitud); 
-                log_debug(logger, "[Query %u] WRITE: File=%s, Tag=%s, Bloque Lógico=%u, Longitud=%u", query_id, file, tag, bloque_logico, longitud);
+                //uint32_t longitud = 0;
+                uint32_t bloque_logico = buffer_read_uint32(buffer);
+                char* contenido = buffer_read_string(buffer); 
+                log_debug(logger, "[Query %u] WRITE: File=%s, Tag=%s, Bloque Lógico=%u", query_id, file, tag, bloque_logico);
 
-                int resultado = storage_write_block(file, tag, bloque_logico, contenido, longitud);
+                int resultado = storage_write_block(file, tag, bloque_logico, contenido, strlen(contenido));
                 enviar_op_code(socket_cliente, resultado == 0 ? OP_STORAGE_OK : OP_STORAGE_ERROR);
 
                 if(resultado == 0) {
@@ -145,14 +145,27 @@ void* atender_cliente(void* arg) {
                 void* datos = storage_read_block(file, tag, bloque_logico, &out_longitud); 
 
                 if (datos != NULL) {
-                    enviar_op_code(socket_cliente, OP_STORAGE_OK); 
                     t_buffer* respuesta = crear_buffer();
-                    buffer_add_bytes(respuesta, datos, out_longitud); 
+                    buffer_add_uint32(respuesta, bloque_logico);
+
+                    char* datos_str = malloc(out_longitud + 1);
+                    memcpy(datos_str, datos, out_longitud);
+                    datos_str[out_longitud] = '\0';
+
+                    buffer_add_string(respuesta, datos_str);
                     enviar_buffer(socket_cliente, respuesta); 
                     destruir_buffer(respuesta); 
                     log_info(logger, "##%u - Bloque Lógico Leído %s:%s - Número de Bloque: %u", query_id, file, tag, bloque_logico);
-                    free(datos); 
+                    free(datos);
+                    free(datos_str);
+                    enviar_op_code(socket_cliente, OP_STORAGE_OK); 
                 } else {
+                    t_buffer* respuesta_error = crear_buffer();
+                    buffer_add_uint32(respuesta_error, bloque_logico);
+                    buffer_add_string(respuesta_error, "");
+                    enviar_buffer(socket_cliente, respuesta_error);
+                    destruir_buffer(respuesta_error);
+
                     enviar_op_code(socket_cliente, OP_STORAGE_ERROR); 
                     log_error(logger, "##%u - Fallo al leer Bloque Lógico %u de %s:%s", query_id, bloque_logico, file, tag);
                 }

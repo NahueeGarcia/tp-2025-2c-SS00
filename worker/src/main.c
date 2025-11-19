@@ -20,6 +20,8 @@ int desalojo_query = 0;
 
 t_list* paginas_modificadas = NULL;
 
+t_list* paginas_en_memoria = NULL;
+
 int main(int argc, char* argv[]) {
 
     // Argumentos
@@ -38,8 +40,8 @@ int main(int argc, char* argv[]) {
     logger = iniciar_logger("worker_logs.log", "WORKER_LOGGER", true, config->log_level);
 
     queries = list_create();
-
     paginas_modificadas = list_create();
+    paginas_en_memoria = list_create();
 
     // Conexión al Storage y handshake para obtener tamaño de página
     socket_storage = crear_conexion(config->ip_storage, config->puerto_storage);
@@ -52,6 +54,26 @@ int main(int argc, char* argv[]) {
     log_debug(logger, "Conexión exitosa al Storage en %s:%s", config->ip_storage, config->puerto_storage);
     tamanio_pagina = recibir_tamanio_pagina(socket_storage, id_worker);
     log_debug(logger, "Tamaño de página recibido del Storage: %d bytes", tamanio_pagina);
+
+    if (tamanio_pagina <= 0) {
+        log_error(logger, "Error crítico: El tamaño de página es inválido (%d). No se puede continuar. Verifique el módulo Storage.", tamanio_pagina);
+        close(socket_storage);
+        destruir_config(config);
+        log_destroy(logger);
+        exit(EXIT_FAILURE);
+    }
+
+    // Inicializar memoria interna
+    mem_interna = iniciar_memoria_interna();
+    if (mem_interna == NULL) {
+        log_error(logger, "No se pudo inicializar la memoria interna del worker.");
+        close(socket_storage);
+        destruir_config(config);
+        log_destroy(logger);
+        exit(EXIT_FAILURE);
+    }
+    log_debug(logger, "Memoria interna inicializada correctamente.");
+
 
     // Conexión al Master y handshake
     socket_master = crear_conexion(config->ip_master, config->puerto_master);

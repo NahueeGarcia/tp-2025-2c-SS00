@@ -166,14 +166,23 @@ void worker_truncate(char* file, char* tag, int tamanio, int query_id, int socke
 }
 
 t_list* obtener_paginas_necesarias(char* direccion_base, int tamanio){
+    log_debug(logger, "Calculando páginas necesarias para dirección: %s, tamaño: %d", direccion_base, tamanio);
+    
+    log_debug(logger, "OPN_DEBUG: Antes de list_create");
     t_list* paginas_necesarias = list_create();
+    log_debug(logger, "OPN_DEBUG: Después de list_create");
 
     int pagina_inicial = atoi(direccion_base) / tamanio_pagina;
+    log_debug(logger, "OPN_DEBUG: pagina_inicial = %d", pagina_inicial);
+
     int pagina_final = (atoi(direccion_base) + tamanio) / tamanio_pagina;
+    log_debug(logger, "OPN_DEBUG: pagina_final = %d", pagina_final);
 
     for(int i = pagina_inicial; i <= pagina_final; i++){
+        log_debug(logger, "OPN_DEBUG: Agregando página %d a la lista", i);
         list_add(paginas_necesarias, (void*)(long) i);
     }
+    log_debug(logger, "OPN_DEBUG: Fin del bucle for");
 
     return paginas_necesarias;
 }
@@ -205,7 +214,7 @@ t_list* recibir_paginas_storage(int socket, t_list* pags_faltantes, char* file, 
 
 char* generar_cadena_modificada(t_pagina* pagina, int direccion_base, char* contenido, int tamanio_pagina){
     char* contenido_actual = pagina->contenido;
-    int len_actual = string_length(contenido_actual);
+    int len_actual = strlen(contenido_actual);
     int len_total_write = string_length(contenido);
 
     // Byte inicial de la página en espacio lógico
@@ -275,7 +284,11 @@ void agregar_paginas_modificadas(char* file, char* tag, t_list* pags_escritas){
 }
 
 void worker_write(char* file, char* tag, char* direccion_base, char* contenido, int query_id, int socket){
-    t_list* pags_necesarias = obtener_paginas_necesarias(direccion_base, string_length(contenido));
+    log_debug(logger, "Query <%i>: Entrando en worker_write.", query_id);
+    t_list* pags_necesarias = obtener_paginas_necesarias(direccion_base, strlen(contenido));
+    log_debug(logger, "WW_DEBUG: Después de obtener_paginas_necesarias. Tamaño: %d", list_size(pags_necesarias));
+
+    log_debug(logger, "WW_DEBUG: Antes de llamar a cuento_con_pags_necesarias");
     t_list* pags_faltantes = cuento_con_pags_necesarias(file, tag, pags_necesarias);
 
     if(!list_is_empty(pags_faltantes)){
@@ -294,6 +307,8 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
             t_data_reeemplazo_algoritmo* data = NULL;
             int frame = buscar_frame_libre(mem_interna, &frame_liberado, &data, socket);
             t_pagina* pag = crear_pagina(mem_interna, frame, cadena_modificada, pag_deserealizada->numero_pagina);
+
+            free(cadena_modificada);
 
             free(pag_deserealizada->contenido);
             temporal_destroy(pag_deserealizada->timestamp);
@@ -319,6 +334,8 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
             // Log Obligatorio
             log_info(logger, "Query <%i>: - Memoria Add - File: <%s> - Tag: <%s> - Pagina: <%i> - Marco: <%i>", query_id, file, tag, pag->numero_pagina, pag->frame);
 
+            log_debug(logger, "Query <%i>: Página %d (desde Storage) procesada y agregada a memoria.", query_id, pag->numero_pagina);
+
             list_remove_element(pags_necesarias, list_get(pags_faltantes, i));
         }
     }
@@ -326,8 +343,17 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
     for(int j = 0; j < list_size(pags_necesarias); j++){
         t_tabla_paginas* tabla = obtener_tabla_paginas(mem_interna, file, tag);
         t_pagina* pagina = obtener_pagina(tabla, (int)(long)list_get(pags_necesarias, j));
-        char* cadena_modificada = generar_cadena_modificada(pagina, atoi(direccion_base), contenido, tamanio_pagina);
-        sobrescribir_pagina(pagina, cadena_modificada);
+
+        if (pagina == NULL) {
+            // Log an error or handle it appropriately. This shouldn't happen if the logic is correct.
+            log_error(logger, "Query <%i>: Error interno - La página %d no se encontró en memoria aunque se esperaba.", query_id, (int)(long)list_get(pags_necesarias, j));
+            continue; // Skip to the next page
+                }
+        
+                log_debug(logger, "Query <%i>: Sobrescribiendo página %d (en memoria) para File: <%s> Tag: <%s>", query_id, pagina->numero_pagina, file, tag);
+                char* cadena_modificada = generar_cadena_modificada(pagina, atoi(direccion_base), contenido, tamanio_pagina);
+                sobrescribir_pagina(pagina, cadena_modificada);
+        free(cadena_modificada);
 
         agregar_paginas_modificadas(file, tag, pags_necesarias);
     }
@@ -655,10 +681,21 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
         char* direccion_base = list_get(query_instruccion->parametros, 1);
         char* contenido = list_get(query_instruccion->parametros, 2);
 
+        if (file == NULL || direccion_base == NULL || contenido == NULL) {
+            log_error(logger, "Query %i: Error en parámetros para WRITE. File, direccion_base o contenido es NULL.", query_id);
+            if(file) free(file);
+            if(tag) free(tag);
+            break;
+        }
+
+        log_debug(logger, "Query <%i>: Preparando WRITE. File: <%s>, Tag: <%s>, Direccion: <%s>, Contenido: <%s>", query_id, file, tag, direccion_base, contenido);
+
         // Retardo configurado
         usleep(config->retardo_memoria * 1000);
 
         worker_write(file, tag, direccion_base, contenido, query_id, socket_storage);
+
+        log_debug(logger, "Terminando worker_write");
 
         int direccion_fisica = obtener_direccion_fisica(atoi(direccion_base), file, tag);
 
@@ -692,6 +729,8 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
         // Envio datos al master
         enviar_op_code(socket_master, OP_ENVIAR_DATOS_LEIDOS);
         t_buffer* buffer = crear_buffer();
+        buffer_add_string(buffer, file);
+        buffer_add_string(buffer, tag);
         buffer_add_string(buffer, datos_leidos);
         enviar_buffer(socket_master, buffer);
 

@@ -354,7 +354,24 @@ void* worker_listener(void* arg){
             queue_push(cola_workers_libres, w);
             pthread_mutex_unlock(&mutex_workers_libres);
         }
-        
+        else if( op_code == OP_ENVIAR_DATOS_LEIDOS){
+            t_buffer* buffer = recibir_buffer(w->socket);
+            char* file = buffer_read_string(buffer);
+            char* tag = buffer_read_string(buffer);            
+            char* datos = buffer_read_string(buffer);
+
+            enviar_op_code(w->ejecutando->socket_qc, OP_LECTURA_FILE);
+
+            t_buffer* respuesta = crear_buffer();
+            buffer_add_string(respuesta, file);
+            buffer_add_string(respuesta, tag);
+            buffer_add_string(respuesta, datos);
+            enviar_buffer(w->ejecutando->socket_qc, respuesta);
+
+            destruir_buffer(respuesta);
+            destruir_buffer(buffer);
+            free(datos);
+        }
         else if (op_code == OP_NOTIFICAR_FIN_QUERY) {
             uint32_t id;
             if (recv(w->socket, &id, sizeof(uint32_t), MSG_WAITALL) != sizeof(uint32_t)) {

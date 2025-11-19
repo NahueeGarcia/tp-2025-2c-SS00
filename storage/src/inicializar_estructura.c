@@ -79,7 +79,7 @@ int crear_block0_y_metadata_inicial(const char* punto_montaje, t_log* logger) {
 }
 
 int leer_superblock_y_recrear_bitmap(const char* superblock_path, const char* bitmap_path, t_log* logger, int* out_block_size, int* out_blocks_qty) {
-    t_config* sb_cfg = config_create(superblock_path);
+    t_config* sb_cfg = config_create((char*) superblock_path);
     if (!sb_cfg) return log_error(logger, "No puedo leer %s", superblock_path), -1;
 
     int FS_SIZE = config_get_int_value(sb_cfg, "FS_SIZE");

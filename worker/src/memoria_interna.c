@@ -1,6 +1,5 @@
 #include "../include/memoria_interna.h"
 
-t_list* paginas_en_memoria = NULL;
 int puntero_clock = 0;
 
 t_algoritmo_reemplazo string_a_algoritmo(char* algoritmo){

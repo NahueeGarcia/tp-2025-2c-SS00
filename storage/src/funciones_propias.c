@@ -379,6 +379,24 @@ char* storage_read_block(char* file, char* tag, uint32_t bloque_logico, uint32_t
     }
 
     uint32_t phys = m->bloques[bloque_logico];
+
+    // Si leemos un bloque nulo enviamos un str vacío
+    if (phys == 0) {
+        log_debug(logger, "storage_read_block: Leyendo bloque lógico %u que apunta a bloque físico 0 (nulo). Devolviendo string vacío.", bloque_logico);
+        
+        char* data = strdup("");
+        if (data == NULL) {
+            log_error(logger, "storage_read_block: Fallo al alocar memoria para string vacío.");
+            metadata_free(m);
+            return NULL;
+        }
+        *out_longitud = 0;
+        
+        metadata_free(m);
+        log_info(logger, "storage_read_block: Leído bloque lógico %u de %s:%s", bloque_logico, file, tag);
+        return data;
+    }
+
     char* data = read_block_from_disk(phys, out_longitud);
     
     metadata_free(m);
