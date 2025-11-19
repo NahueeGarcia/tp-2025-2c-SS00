@@ -140,6 +140,11 @@ void worker_create(char* file, char* tag, int tamanio, int query_id, int socket)
 
     enviar_buffer(socket, buffer);
     destruir_buffer(buffer);
+
+    t_op_code op = recibir_op_code(socket);
+    if( op == OP_STORAGE_ERROR ){
+        desalojar_query_storage(socket, query_id);
+    }
 }
 
 void worker_truncate(char* file, char* tag, int tamanio, int query_id, int socket){
@@ -153,6 +158,11 @@ void worker_truncate(char* file, char* tag, int tamanio, int query_id, int socke
 
     enviar_buffer(socket, buffer);
     destruir_buffer(buffer);
+
+    t_op_code op = recibir_op_code(socket);
+    if( op == OP_STORAGE_ERROR ){
+        desalojar_query_storage(socket, query_id);
+    }
 }
 
 t_list* obtener_paginas_necesarias(char* direccion_base, int tamanio){
@@ -183,6 +193,11 @@ t_list* recibir_paginas_storage(int socket, t_list* pags_faltantes, char* file, 
         destruir_buffer(buffer);
 
         list_add(paginas_storage, recibir_buffer(socket));
+
+        t_op_code op = recibir_op_code(socket);
+        if( op == OP_STORAGE_ERROR ){
+            desalojar_query_storage(socket, query_id);
+        }
     }
 
     return paginas_storage;
@@ -440,6 +455,11 @@ void worker_tag(char* file_origen, char* tag_origen, char* file_destino, char* t
 
     enviar_buffer(socket, buffer);
     destruir_buffer(buffer);
+
+    t_op_code op = recibir_op_code(socket);
+    if( op == OP_STORAGE_ERROR ){
+        desalojar_query_storage(socket, query_id);
+    }
 }
 
 void worker_commit(char* file, char* tag, int query_id, int socket){
@@ -452,6 +472,11 @@ void worker_commit(char* file, char* tag, int query_id, int socket){
 
     enviar_buffer(socket, buffer);
     destruir_buffer(buffer);
+
+    t_op_code op = recibir_op_code(socket);
+    if( op == OP_STORAGE_ERROR ){
+        desalojar_query_storage(socket, query_id);
+    }
 }
 
 void persistir_pagina(char* file, char* tag, int pagina, int query_id, int socket_storage){
@@ -482,6 +507,11 @@ void persistir_pagina(char* file, char* tag, int pagina, int query_id, int socke
 
     destruir_buffer(buffer);
     free(cadena_leida);
+
+    t_op_code op = recibir_op_code(socket);
+    if( op == OP_STORAGE_ERROR ){
+        desalojar_query_storage(socket, query_id);
+    }
 }
 
 // Cambiar flush
@@ -507,6 +537,11 @@ void worker_delete(char* file, char* tag, int query_id, int socket){
 
     enviar_buffer(socket, buffer);
     destruir_buffer(buffer);
+
+    t_op_code op = recibir_op_code(socket);
+    if( op == OP_STORAGE_ERROR ){
+        desalojar_query_storage(socket, query_id);
+    }
 }
 
 void worker_end(int socket, int query_id){
@@ -758,7 +793,8 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
 
     case END:{
         worker_end(socket_master, query_id);
-        break;
+        log_info(logger, "## Query <%i>: - Instrucción realizada: <END>", query_id);
+        return;
     }
     
     default:
@@ -798,4 +834,14 @@ t_pagina* deserealizar_pagina(t_buffer* paquete_pagina){
     
     return pag;
 
+}
+
+void desalojar_query_storage(int socket, int query_id){
+    enviar_op_code(socket, OP_DESALOJAR);
+
+    t_buffer* buffer = crear_buffer();
+    buffer_add_string(buffer, "ERROR EN STORAGE");
+    enviar_buffer(socket, buffer);
+
+    destruir_buffer(buffer);
 }

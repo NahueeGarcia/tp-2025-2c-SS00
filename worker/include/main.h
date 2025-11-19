@@ -36,6 +36,6 @@ void ejecutar_ciclo_instruccion();
 
 void enviar_contexto_query(t_solicitud_query* sol_query, int pc_actualizado, int socket_master);
 
-void destruir_solicitud_query( t_solicitud_query* sol_query);
+void destruir_solicitud_query(t_solicitud_query* sol_query);
 
 #endif

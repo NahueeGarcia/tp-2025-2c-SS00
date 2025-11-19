@@ -96,4 +96,6 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
 
 t_pagina* deserealizar_pagina(t_buffer* paquete_pagina);
 
+void desalojar_query_storage(int socket, int query_id);
+
 #endif

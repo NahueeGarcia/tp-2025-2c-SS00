@@ -137,9 +137,9 @@ void* atender_cliente(void* arg) {
                 // Se elimina el retardo de acceso a bloque de aquí, porque se moverá a las funciones de acceso a disco (read/write_block_from_disk)
                 // para asegurar que se aplique en TODAS las lecturas/escrituras del FS.
 
+                uint32_t bloque_logico = buffer_read_uint32(buffer);
                 char* file = buffer_read_string(buffer);
                 char* tag = buffer_read_string(buffer);
-                uint32_t bloque_logico = buffer_read_uint32(buffer);
                 uint32_t out_longitud = 0;
 
                 log_debug(logger, "[Query %u] READ: File=%s, Tag=%s, Bloque Lógico=%u", query_id, file, tag, bloque_logico);
