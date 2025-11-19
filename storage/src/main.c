@@ -107,7 +107,7 @@ config_storage* configuracion_storage(char* archivo_config){
     // El manejo de hash_index_path seria similar si se necesitara.
     // char* hash_index_path = string_from_format("%s/blocks_hash_index.config", config->punto_montaje);
     // ...
-    // free(hash_index_path);
+    // free(hash_index_path);    esto es para subir un commit provisorio
 
     return config;
 }
