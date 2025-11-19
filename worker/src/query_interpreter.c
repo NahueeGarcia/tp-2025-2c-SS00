@@ -508,9 +508,9 @@ void persistir_pagina(char* file, char* tag, int pagina, int query_id, int socke
     destruir_buffer(buffer);
     free(cadena_leida);
 
-    t_op_code op = recibir_op_code(socket);
+    t_op_code op = recibir_op_code(socket_storage);
     if( op == OP_STORAGE_ERROR ){
-        desalojar_query_storage(socket, query_id);
+        desalojar_query_storage(socket_storage, query_id);
     }
 }
 
