@@ -26,17 +26,20 @@ void agregar_code_buffer(t_buffer *buffer, t_op_code *code);
 uint32_t buffer_read_uint32(t_buffer *buffer);
 uint8_t buffer_read_uint8(t_buffer *buffer);
 char *buffer_read_string(t_buffer *buffer);
+void* buffer_read_bytes(t_buffer* buffer, uint32_t* size);
+
 // ESCRITURA
 void buffer_add_uint32(t_buffer *buffer, uint32_t entero);
-char* uint32_to_string(uint32_t entero);
-
-bool enviar_op_code(int socket, t_op_code cod);
-bool enviar_buffer(int socket, t_buffer *buffer);
-
-
-t_op_code recibir_op_code(int socket);
-bool enviar_query_id(int socket, uint32_t id);
 void buffer_add_uint8(t_buffer *buffer, uint8_t entero);
 void buffer_add_string(t_buffer *buffer, char *string);
+void buffer_add_bytes(t_buffer *buffer, void *data, uint32_t size);
+char* uint32_to_string(uint32_t entero);
+
+// --- ENVIO / RECEPCION ---
+bool enviar_op_code(int socket, t_op_code cod);
+bool enviar_buffer(int socket, t_buffer *buffer);
+t_op_code recibir_op_code(int socket);
+bool enviar_query_id(int socket, uint32_t id);
+
 
 #endif // SERIALIZACION_H

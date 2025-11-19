@@ -6,5 +6,8 @@
 ../worker.config 2
 ../worker.config 3
 
+------> Master
+./master ../master.config
+
 ------> Storage
 ../storage.config

@@ -212,3 +212,53 @@ char *uint32_to_string(uint32_t entero)
     snprintf(cadena, 11, "%u", entero);
     return cadena;
 }
+
+void buffer_add_bytes(t_buffer *buffer, void *data, uint32_t size)
+{
+    // Agregar longitud
+    buffer_add_uint32(buffer, size);
+
+    // Si hay contenido, agregarlo
+    if (size > 0) {
+        void *nuevo_stream = realloc(buffer->stream, buffer->size + size);
+        if (nuevo_stream == NULL) {
+            log_error(logger, "Error en realloc al agregar bytes");
+            return;
+        }
+        buffer->stream = nuevo_stream;
+        
+        memcpy(buffer->stream + buffer->offset, data, size);
+        buffer->size += size;
+        buffer->offset += size;
+    }
+}
+
+void* buffer_read_bytes(t_buffer* buffer, uint32_t* size) {
+    // 1. Leer el tamaño del bloque de bytes
+    *size = buffer_read_uint32(buffer);
+
+    if (*size == 0) {
+        return NULL; // No hay datos que leer
+    }
+    
+    // 2. Comprobar si hay suficientes datos en el buffer
+    if ((buffer->offset + *size) > buffer->size) {
+        log_error(logger, "Error: Se intentó leer %u bytes, pero solo quedan %ld en el buffer.", *size, buffer->size - buffer->offset);
+        *size = 0;
+        return NULL;
+    }
+
+    // 3. Reservar memoria
+    void* data = malloc(*size);
+    if (data == NULL) {
+        log_error(logger, "Error al alocar memoria para leer bytes");
+        *size = 0;
+        return NULL;
+    }
+
+    // 4. Copiar los datos y actualizar el offset
+    memcpy(data, buffer->stream + buffer->offset, *size);
+    buffer->offset += *size;
+
+    return data;
+}
