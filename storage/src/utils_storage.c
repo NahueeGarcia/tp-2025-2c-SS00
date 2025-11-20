@@ -112,12 +112,12 @@ int create_fixed_size_file(const char* path, size_t size) {
     if (fd < 0) return -1;
 
     // Usar el tamaño de bloque del FS (o un chunk razonable) para el buffer temporal
-    char* zeros = calloc(1, 4096); 
+    char* zeros = calloc(1, config->block_size);
     if (!zeros) { close(fd); return -1; }
 
     size_t remaining = size;
     while (remaining > 0) {
-        size_t chunk = remaining < 4096 ? remaining : 4096;
+        size_t chunk = remaining < config->block_size ? remaining : config->block_size;
         if (write_all(fd, zeros, chunk) < 0) { free(zeros); close(fd); return -1; }
         remaining -= chunk;
     }
@@ -129,10 +129,26 @@ int create_fixed_size_file(const char* path, size_t size) {
 
 // ---------- Bitmap helpers (simplificado: bitmap file with 1 byte per block 0/1) ----------
 
-// Retorna el número total de bloques en el sistema (deberías implementarlo según tu FS)
+// Retorna el número total de bloques en el sistema, leyéndolo desde el superbloque.
 uint32_t total_blocks_from_disk(void) {
-    // Ahora está fijo en 10000, pero en un FS real se calcularía leyendo el tamaño del disco dividido por el tamaño de bloque.
-    return 10000; // ajustar a tu FS
+    char superblock_path[PATH_MAX];
+    snprintf(superblock_path, sizeof(superblock_path), "%s/superblock.config", config->punto_montaje);
+
+    // Usar t_config para leer el superbloque
+    t_config* sb_cfg = config_create(superblock_path);
+    if (!sb_cfg) {
+        // No se puede usar el logger aquí de forma segura.
+        // Devolver 0 si falla la lectura.
+        return 0;
+    }
+
+    uint32_t fs_size = config_get_int_value(sb_cfg, "FS_SIZE");
+    uint32_t block_size = config_get_int_value(sb_cfg, "BLOCK_SIZE");
+    config_destroy(sb_cfg);
+
+    if (block_size == 0) return 0; // Evitar división por cero
+
+    return fs_size / block_size;
 }
 
 // Marca un bloque como usado (1)

@@ -27,6 +27,8 @@
 extern config_worker* config;
 extern t_log* logger;
 
+extern int desalojo_query;
+
 config_worker* configuracion_worker(char* archivo_config);
 void destruir_config(config_worker* config);
 

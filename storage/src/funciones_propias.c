@@ -173,8 +173,8 @@ int storage_create(char* file, char* tag, uint32_t tamanio) {
 }
 
 int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
-    if (nuevo_tamanio % 4096 != 0) { // Aca hay que hacer un BLOCK_SIZE dinamico (de momento lo hardcodeo con 4096)
-        log_error(logger, "storage_truncate: El nuevo tamaño %u no es múltiplo de BLOCK_SIZE %u", nuevo_tamanio, 4096);  // Aca hay que hacer un BLOCK_SIZE dinamico (de momento lo hardcodeo con 4096)
+    if (nuevo_tamanio % config->block_size != 0) { // Aca hay que hacer un BLOCK_SIZE dinamico (de momento lo hardcodeo con 4096)
+        log_error(logger, "storage_truncate: El nuevo tamaño %u no es múltiplo de BLOCK_SIZE %u", nuevo_tamanio, config->block_size);  // Aca hay que hacer un BLOCK_SIZE dinamico (de momento lo hardcodeo con 4096)
         return -1; 
     }
 
@@ -185,7 +185,7 @@ int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
     }
 
     uint32_t old_blocks_qty = m->bloques_count;
-    uint32_t new_blocks_qty = nuevo_tamanio / 4096;  // Aca hay que hacer un BLOCK_SIZE dinamico (de momento lo hardcodeo con 4096)
+    uint32_t new_blocks_qty = nuevo_tamanio / config->block_size;  // Aca hay que hacer un BLOCK_SIZE dinamico (de momento lo hardcodeo con 4096)
 
     if (new_blocks_qty > old_blocks_qty) { // Agrandar
         m->bloques = realloc(m->bloques, sizeof(uint32_t) * new_blocks_qty);
@@ -379,6 +379,24 @@ char* storage_read_block(char* file, char* tag, uint32_t bloque_logico, uint32_t
     }
 
     uint32_t phys = m->bloques[bloque_logico];
+
+    // Si leemos un bloque nulo enviamos un str vacío
+    if (phys == 0) {
+        log_debug(logger, "storage_read_block: Leyendo bloque lógico %u que apunta a bloque físico 0 (nulo). Devolviendo string vacío.", bloque_logico);
+        
+        char* data = strdup("");
+        if (data == NULL) {
+            log_error(logger, "storage_read_block: Fallo al alocar memoria para string vacío.");
+            metadata_free(m);
+            return NULL;
+        }
+        *out_longitud = 0;
+        
+        metadata_free(m);
+        log_info(logger, "storage_read_block: Leído bloque lógico %u de %s:%s", bloque_logico, file, tag);
+        return data;
+    }
+
     char* data = read_block_from_disk(phys, out_longitud);
     
     metadata_free(m);

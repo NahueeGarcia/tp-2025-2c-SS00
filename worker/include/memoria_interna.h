@@ -11,6 +11,7 @@
 extern int tamanio_pagina;
 extern config_worker* config;
 extern t_log* logger;
+extern t_list* paginas_en_memoria;
 
 typedef enum{
     LRU,

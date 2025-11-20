@@ -20,6 +20,8 @@ int desalojo_query = 0;
 
 t_list* paginas_modificadas = NULL;
 
+t_list* paginas_en_memoria = NULL;
+
 int main(int argc, char* argv[]) {
 
     // Argumentos
@@ -38,8 +40,8 @@ int main(int argc, char* argv[]) {
     logger = iniciar_logger("worker_logs.log", "WORKER_LOGGER", true, config->log_level);
 
     queries = list_create();
-
     paginas_modificadas = list_create();
+    paginas_en_memoria = list_create();
 
     // Conexión al Storage y handshake para obtener tamaño de página
     socket_storage = crear_conexion(config->ip_storage, config->puerto_storage);
@@ -52,6 +54,26 @@ int main(int argc, char* argv[]) {
     log_debug(logger, "Conexión exitosa al Storage en %s:%s", config->ip_storage, config->puerto_storage);
     tamanio_pagina = recibir_tamanio_pagina(socket_storage, id_worker);
     log_debug(logger, "Tamaño de página recibido del Storage: %d bytes", tamanio_pagina);
+
+    if (tamanio_pagina <= 0) {
+        log_error(logger, "Error crítico: El tamaño de página es inválido (%d). No se puede continuar. Verifique el módulo Storage.", tamanio_pagina);
+        close(socket_storage);
+        destruir_config(config);
+        log_destroy(logger);
+        exit(EXIT_FAILURE);
+    }
+
+    // Inicializar memoria interna
+    mem_interna = iniciar_memoria_interna();
+    if (mem_interna == NULL) {
+        log_error(logger, "No se pudo inicializar la memoria interna del worker.");
+        close(socket_storage);
+        destruir_config(config);
+        log_destroy(logger);
+        exit(EXIT_FAILURE);
+    }
+    log_debug(logger, "Memoria interna inicializada correctamente.");
+
 
     // Conexión al Master y handshake
     socket_master = crear_conexion(config->ip_master, config->puerto_master);
@@ -162,25 +184,29 @@ void ejecutar_ciclo_instruccion(){
         }
 
  
-        for(int pc = sol_query->pc; pc < list_size(query_actual->instrucciones); pc++){
-            if(!desalojo_query){
-                t_query_instruccion* query_instruccion = list_get(query_actual->instrucciones, pc);
-                if( query_instruccion == NULL){
-                    break;
-                }
-
-                // Log Obligatorio
-                log_info(logger, "## Query <%i>: FETCH - Program Counter: <%i> - <%s>", query_actual->id, pc, instruccion_a_string(query_instruccion->instruccion));
-                ejecutar_instruccion(query_instruccion, sol_query->query_id, socket_storage, socket_master);
+        for(int pc = sol_query->pc; pc < list_size(query_actual->instrucciones); pc++){          
+            t_query_instruccion* query_instruccion = list_get(query_actual->instrucciones, pc);
+            if( query_instruccion == NULL){
+                break;
             }
-            else{
+
+            // Log Obligatorio
+            log_info(logger, "## Query <%i>: FETCH - Program Counter: <%i> - <%s>", query_actual->id, pc, instruccion_a_string(query_instruccion->instruccion));
+            ejecutar_instruccion(query_instruccion, sol_query->query_id, socket_storage, socket_master);
+
+            if( desalojo_query == 1 ){
                 enviar_contexto_query(sol_query, pc, socket_master);
-                desalojo_query = 0; // Reseteamos la variable para la siguiente query CAMBIAR LUEGO DE LO QUE LO IMPLEMENTE MASTER
+                desalojo_query = 0;
 
                 list_clean_and_destroy_elements(paginas_modificadas, destruir_paginas_modificadas);
 
                 // Log Obligatorio
                 log_info(logger, "## Query <%i>: Desalojada por pedido del Master", sol_query->query_id);
+                break;
+            }
+            else if( desalojo_query == 2 ){
+                desalojo_query = 0;
+                list_clean_and_destroy_elements(paginas_modificadas, destruir_paginas_modificadas);
                 break;
             }
         }
