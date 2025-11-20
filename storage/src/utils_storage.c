@@ -3,8 +3,8 @@
 
 // ---------- Constantes ---------- (Ver si esta bien tenerlo aca)
 const char* FILES_DIR = "/files";
-const char* BLOCKS_DIR = "/Blocks";
-const char* BITMAP_FILE = "/Bitmap/bitmap.bin";
+const char* BLOCKS_DIR = "/physical_blocks";
+const char* BITMAP_FILE = "/bitmap.bin";
 const char* BLOCKS_INDEX_FILE = "/blocks_hash_index.config";
 
 // ---------- Rutas Helpers ----------

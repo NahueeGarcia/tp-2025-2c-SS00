@@ -9,14 +9,12 @@ int crear_directorios_base(const char* punto_montaje, t_log* logger) {
         return -1;
     }
 
-    char blocks_dir[PATH_MAX], logical_dir[PATH_MAX], bitmap_dir[PATH_MAX];
+    char blocks_dir[PATH_MAX], logical_dir[PATH_MAX];
     snprintf(blocks_dir, sizeof(blocks_dir), "%s/physical_blocks", punto_montaje);
     snprintf(logical_dir, sizeof(logical_dir), "%s/files/initial_file/BASE/logical_blocks", punto_montaje);
-    snprintf(bitmap_dir, sizeof(bitmap_dir), "%s/Bitmap", punto_montaje);
 
     if (ensure_dirs_recursive(blocks_dir, 0777) == -1) return log_error(logger, "mkdir blocks_dir failed"), -1;
     if (ensure_dirs_recursive(logical_dir, 0777) == -1) return log_error(logger, "mkdir logical_dir failed"), -1;
-    if (ensure_dirs_recursive(bitmap_dir, 0777) == -1) return log_error(logger, "mkdir bitmap_dir failed"), -1;
 
     return 0;
 }
@@ -179,7 +177,7 @@ void inicializar_estructura(char* punto_montaje, t_log* logger) {
 
     char superblock_path[PATH_MAX], bitmap_path[PATH_MAX], bhi_path[PATH_MAX], blocks_dir[PATH_MAX];
     snprintf(superblock_path, sizeof(superblock_path), "%s/superblock.config", punto_montaje);
-    snprintf(bitmap_path, sizeof(bitmap_path), "%s/Bitmap/bitmap.bin", punto_montaje);
+    snprintf(bitmap_path, sizeof(bitmap_path), "%s/bitmap.bin", punto_montaje);
     snprintf(bhi_path, sizeof(bhi_path), "%s/blocks_hash_index.config", punto_montaje);
     snprintf(blocks_dir, sizeof(blocks_dir), "%s/physical_blocks", punto_montaje);
 
