@@ -1,5 +1,54 @@
 #include "../include/funciones_propias.h"
 
+/**
+ * @brief Crea una copia profunda de una estructura de metadata.
+ */
+static metadata_t* metadata_duplicate(const metadata_t* src) {
+    if (!src) return NULL;
+
+    metadata_t* dest = malloc(sizeof(metadata_t));
+    if (!dest) return NULL;
+
+    // Copia valores simples
+    dest->size_bytes = src->size_bytes;
+    dest->state = src->state;
+    dest->bloques_count = src->bloques_count;
+    dest->is_deletable = src->is_deletable;
+
+    // Copia profunda del array de bloques
+    if (src->bloques_count > 0) {
+        dest->bloques = malloc(sizeof(uint32_t) * src->bloques_count);
+        if (!dest->bloques) {
+            free(dest);
+            return NULL;
+        }
+        memcpy(dest->bloques, src->bloques, sizeof(uint32_t) * src->bloques_count);
+    } else {
+        dest->bloques = NULL;
+    }
+
+    // Copia profunda del array de hashes
+    if (src->bloques_count > 0 && src->block_hashes) {
+        dest->block_hashes = malloc(sizeof(char*) * src->bloques_count);
+        if (!dest->block_hashes) {
+            free(dest->bloques);
+            free(dest);
+            return NULL;
+        }
+        for (uint32_t i = 0; i < src->bloques_count; i++) {
+            if (src->block_hashes[i]) {
+                dest->block_hashes[i] = strdup(src->block_hashes[i]);
+            } else {
+                dest->block_hashes[i] = NULL;
+            }
+        }
+    } else {
+        dest->block_hashes = NULL;
+    }
+
+    return dest;
+}
+
 // --- Funciones auxiliares (Helpers) ---
 // Estas funciones son cruciales para la correcta implementación de la lógica de FS.
 
@@ -248,11 +297,17 @@ int storage_tag(char* file_origen, char* tag_origen, char* file_destino, char* t
     }
 
     // Copiar metadata y poner en WORK_IN_PROGRESS
-    // TODO: Implementar una copia profunda de la metadata, incluyendo el array block_hashes.
-    meta_origen->state = STATE_WIP;
-    metadata_save(file_destino, tag_destino, meta_origen);
+    metadata_t* meta_destino = metadata_duplicate(meta_origen); // Crear copia profunda
+    if (!meta_destino) {
+        log_error(logger, "storage_tag: Falló al duplicar la metadata.");
+        metadata_free(meta_origen);
+        return -1;
+    }
+    meta_destino->state = STATE_WIP; // Cambiar estado en la copia
+    metadata_save(file_destino, tag_destino, meta_destino); // Guardar la copia
     
-    metadata_free(meta_origen);
+    metadata_free(meta_destino); // Liberar la copia
+    metadata_free(meta_origen); // Liberar el original
     log_info(logger, "storage_tag: Creado %s:%s a partir de %s:%s", file_destino, tag_destino, file_origen, tag_origen);
     return 0;
 }

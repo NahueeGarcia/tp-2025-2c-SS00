@@ -9,12 +9,14 @@ int crear_directorios_base(const char* punto_montaje, t_log* logger) {
         return -1;
     }
 
-    char blocks_dir[PATH_MAX], logical_dir[PATH_MAX];
+    char blocks_dir[PATH_MAX], logical_dir[PATH_MAX], bitmap_dir[PATH_MAX];
     snprintf(blocks_dir, sizeof(blocks_dir), "%s/physical_blocks", punto_montaje);
     snprintf(logical_dir, sizeof(logical_dir), "%s/files/initial_file/BASE/logical_blocks", punto_montaje);
+    snprintf(bitmap_dir, sizeof(bitmap_dir), "%s/Bitmap", punto_montaje);
 
     if (ensure_dirs_recursive(blocks_dir, 0777) == -1) return log_error(logger, "mkdir blocks_dir failed"), -1;
     if (ensure_dirs_recursive(logical_dir, 0777) == -1) return log_error(logger, "mkdir logical_dir failed"), -1;
+    if (ensure_dirs_recursive(bitmap_dir, 0777) == -1) return log_error(logger, "mkdir bitmap_dir failed"), -1;
 
     return 0;
 }
@@ -93,11 +95,11 @@ int leer_superblock_y_recrear_bitmap(const char* superblock_path, const char* bi
     *out_block_size = BLOCK_SIZE;
     *out_blocks_qty = BLOCKS_QTY;
 
-    size_t bm_bytes = (BLOCKS_QTY + 7) / 8;
+    size_t bm_bytes = BLOCKS_QTY;
     unsigned char* bm = calloc(1, bm_bytes);
     if (!bm) return log_error(logger, "calloc bitmap"), -1;
 
-    bm[0] |= 0x01; // bloque 0 ocupado
+    bm[0] = 1; // bloque 0 ocupado
 
     int fd = open(bitmap_path, O_CREAT | O_TRUNC | O_WRONLY, 0644);
     if (fd < 0) { free(bm); return log_error(logger, "open %s: %s", bitmap_path, strerror(errno)), -1; }
@@ -177,7 +179,7 @@ void inicializar_estructura(char* punto_montaje, t_log* logger) {
 
     char superblock_path[PATH_MAX], bitmap_path[PATH_MAX], bhi_path[PATH_MAX], blocks_dir[PATH_MAX];
     snprintf(superblock_path, sizeof(superblock_path), "%s/superblock.config", punto_montaje);
-    snprintf(bitmap_path, sizeof(bitmap_path), "%s/bitmap.bin", punto_montaje);
+    snprintf(bitmap_path, sizeof(bitmap_path), "%s/Bitmap/bitmap.bin", punto_montaje);
     snprintf(bhi_path, sizeof(bhi_path), "%s/blocks_hash_index.config", punto_montaje);
     snprintf(blocks_dir, sizeof(blocks_dir), "%s/physical_blocks", punto_montaje);
 

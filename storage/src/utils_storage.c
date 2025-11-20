@@ -208,7 +208,7 @@ int bitmap_find_free(void) {
     for (uint32_t i = 0; i < total; ++i) {
         if (fseek(f, i, SEEK_SET) != 0) { fclose(f); free(path); return -1; }
         int c = fgetc(f);
-        if (c != 1) { fclose(f); free(path); return i; }
+        if (c == 0) { fclose(f); free(path); return i; }
     }
     fclose(f);
     free(path);
