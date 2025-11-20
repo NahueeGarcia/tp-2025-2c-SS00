@@ -173,8 +173,8 @@ int storage_create(char* file, char* tag, uint32_t tamanio) {
 }
 
 int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
-    if (nuevo_tamanio % 4096 != 0) { // Aca hay que hacer un BLOCK_SIZE dinamico (de momento lo hardcodeo con 4096)
-        log_error(logger, "storage_truncate: El nuevo tamaño %u no es múltiplo de BLOCK_SIZE %u", nuevo_tamanio, 4096);  // Aca hay que hacer un BLOCK_SIZE dinamico (de momento lo hardcodeo con 4096)
+    if (nuevo_tamanio % config->block_size != 0) { // Aca hay que hacer un BLOCK_SIZE dinamico (de momento lo hardcodeo con 4096)
+        log_error(logger, "storage_truncate: El nuevo tamaño %u no es múltiplo de BLOCK_SIZE %u", nuevo_tamanio, config->block_size);  // Aca hay que hacer un BLOCK_SIZE dinamico (de momento lo hardcodeo con 4096)
         return -1; 
     }
 
@@ -185,7 +185,7 @@ int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
     }
 
     uint32_t old_blocks_qty = m->bloques_count;
-    uint32_t new_blocks_qty = nuevo_tamanio / 4096;  // Aca hay que hacer un BLOCK_SIZE dinamico (de momento lo hardcodeo con 4096)
+    uint32_t new_blocks_qty = nuevo_tamanio / config->block_size;  // Aca hay que hacer un BLOCK_SIZE dinamico (de momento lo hardcodeo con 4096)
 
     if (new_blocks_qty > old_blocks_qty) { // Agrandar
         m->bloques = realloc(m->bloques, sizeof(uint32_t) * new_blocks_qty);

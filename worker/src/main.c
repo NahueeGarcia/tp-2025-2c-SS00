@@ -184,25 +184,29 @@ void ejecutar_ciclo_instruccion(){
         }
 
  
-        for(int pc = sol_query->pc; pc < list_size(query_actual->instrucciones); pc++){
-            if(!desalojo_query){
-                t_query_instruccion* query_instruccion = list_get(query_actual->instrucciones, pc);
-                if( query_instruccion == NULL){
-                    break;
-                }
-
-                // Log Obligatorio
-                log_info(logger, "## Query <%i>: FETCH - Program Counter: <%i> - <%s>", query_actual->id, pc, instruccion_a_string(query_instruccion->instruccion));
-                ejecutar_instruccion(query_instruccion, sol_query->query_id, socket_storage, socket_master);
+        for(int pc = sol_query->pc; pc < list_size(query_actual->instrucciones); pc++){          
+            t_query_instruccion* query_instruccion = list_get(query_actual->instrucciones, pc);
+            if( query_instruccion == NULL){
+                break;
             }
-            else{
+
+            // Log Obligatorio
+            log_info(logger, "## Query <%i>: FETCH - Program Counter: <%i> - <%s>", query_actual->id, pc, instruccion_a_string(query_instruccion->instruccion));
+            ejecutar_instruccion(query_instruccion, sol_query->query_id, socket_storage, socket_master);
+
+            if( desalojo_query == 1 ){
                 enviar_contexto_query(sol_query, pc, socket_master);
-                desalojo_query = 0; // Reseteamos la variable para la siguiente query CAMBIAR LUEGO DE LO QUE LO IMPLEMENTE MASTER
+                desalojo_query = 0;
 
                 list_clean_and_destroy_elements(paginas_modificadas, destruir_paginas_modificadas);
 
                 // Log Obligatorio
                 log_info(logger, "## Query <%i>: Desalojada por pedido del Master", sol_query->query_id);
+                break;
+            }
+            else if( desalojo_query == 2 ){
+                desalojo_query = 0;
+                list_clean_and_destroy_elements(paginas_modificadas, destruir_paginas_modificadas);
                 break;
             }
         }

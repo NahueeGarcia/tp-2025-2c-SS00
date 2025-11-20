@@ -372,6 +372,19 @@ void* worker_listener(void* arg){
             destruir_buffer(buffer);
             free(datos);
         }
+        else if( op_code == OP_DESALOJAR){
+            t_buffer* buffer = recibir_buffer(w->socket);
+            char* motivo = buffer_read_string(buffer);
+            enviar_op_code(w->ejecutando->socket_qc, OP_QC_FIN_ERROR);
+
+            t_buffer* respuesta = crear_buffer();
+            buffer_add_string(respuesta, motivo);
+            enviar_buffer(w->ejecutando->socket_qc, respuesta);
+
+            destruir_buffer(respuesta);
+            destruir_buffer(buffer);
+            free(motivo);
+        }
         else if (op_code == OP_NOTIFICAR_FIN_QUERY) {
             uint32_t id;
             if (recv(w->socket, &id, sizeof(uint32_t), MSG_WAITALL) != sizeof(uint32_t)) {

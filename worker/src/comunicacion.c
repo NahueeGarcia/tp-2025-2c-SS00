@@ -39,24 +39,15 @@ void enviar_id(int socket_master, int id_worker){
 }
 
 t_solicitud_query* recibir_solicitud_query(int socket_master){
-    log_info(logger, ">>> ENTRANDO a recibir_solicitud_query");
-    log_debug(logger, ">>> socket_master = %d", socket_master);
-    
-    log_debug(logger, "Recibiendo solicitud de query del Master...");
-    
     t_buffer* buffer = recibir_buffer(socket_master);
-    log_debug(logger, ">>> recibir_buffer terminó, buffer = %p", (void*)buffer);
     
     if (buffer == NULL) {
         log_error(logger, "Error: recibir_buffer devolvió NULL");
         return NULL;
     }
-    
-    log_debug(logger, "Buffer recibido: size=%u, offset=%u", buffer->size, buffer->offset);
-    
-    // CRÍTICO: Resetear offset antes de leer
+        
+    // Resetear offset antes de leer
     buffer->offset = 0;
-    log_debug(logger, ">>> Offset reseteado a 0");
     
     // Inicializo la estructura
     t_solicitud_query* sol_query = malloc(sizeof(t_solicitud_query));
@@ -65,11 +56,7 @@ t_solicitud_query* recibir_solicitud_query(int socket_master){
         destruir_buffer(buffer);
         return NULL;
     }
-    log_debug(logger, ">>> sol_query malloc OK (%p)", (void*)sol_query);
-    
-    log_debug(logger, "Leyendo path... (offset: %u)", buffer->offset);
     char* path = buffer_read_string(buffer);
-    log_debug(logger, ">>> buffer_read_string terminó, path = %p", (void*)path);
     
     if (path == NULL) {
         log_error(logger, "Error: buffer_read_string devolvió NULL");
@@ -79,9 +66,7 @@ t_solicitud_query* recibir_solicitud_query(int socket_master){
     }
     
     sol_query->path = path;
-    log_debug(logger, "Path leído: '%s' (offset: %u)", sol_query->path, buffer->offset);
     
-    log_debug(logger, ">>> Verificando espacio para PC...");
     if (buffer->offset + sizeof(uint32_t) > buffer->size) {
         log_error(logger, "Buffer overflow al leer PC (offset=%u, size=%u)", 
                   buffer->offset, buffer->size);
@@ -91,11 +76,8 @@ t_solicitud_query* recibir_solicitud_query(int socket_master){
         return NULL;
     }
     
-    log_debug(logger, ">>> Leyendo PC...");
     sol_query->pc = (int) buffer_read_uint32(buffer);
-    log_debug(logger, "PC leído: %d (offset: %u)", sol_query->pc, buffer->offset);
     
-    log_debug(logger, ">>> Verificando espacio para query_id...");
     if (buffer->offset + sizeof(uint32_t) > buffer->size) {
         log_error(logger, "Buffer overflow al leer query_id (offset=%u, size=%u)", 
                   buffer->offset, buffer->size);
@@ -105,16 +87,12 @@ t_solicitud_query* recibir_solicitud_query(int socket_master){
         return NULL;
     }
     
-    log_debug(logger, ">>> Leyendo query_id...");
     sol_query->query_id = (int) buffer_read_uint32(buffer);
-    log_debug(logger, "query_id leído: %d (offset: %u)", sol_query->query_id, buffer->offset);
     
-    log_debug(logger, ">>> Destruyendo buffer...");
     destruir_buffer(buffer);
     
-    log_info(logger, "Solicitud recibida OK: query_id=%d, pc=%d, path='%s'", 
+    log_debug(logger, "Solicitud recibida OK: query_id=%d, pc=%d, path='%s'", 
               sol_query->query_id, sol_query->pc, sol_query->path);
     
-    log_debug(logger, ">>> SALIENDO de recibir_solicitud_query");
     return sol_query;
 }

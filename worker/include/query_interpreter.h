@@ -66,25 +66,25 @@ void cargar_query(t_query* query);
 
 void separar_file_tag(const char* parametro, char** file, char** tag);
 
-void worker_create(char* file, char* tag, int tamanio, int query_id, int socket);
-void worker_truncate(char* file, char* tag, int tamanio, int query_id, int socket);
+void worker_create(char* file, char* tag, int tamanio, int query_id, int socket_storage, int socket_master);
+void worker_truncate(char* file, char* tag, int tamanio, int query_id, int socket_storage, int socket_master);
 
 t_list* obtener_paginas_necesarias(char* direccion_base, int tamanio);
-t_list* recibir_paginas_storage(int socket, t_list* pags_faltantes, char* file, char* tag, int query_id);
+t_list* recibir_paginas_storage(int socket_storage, int socket_master, t_list* pags_faltantes, char* file, char* tag, int query_id);
 char* generar_cadena_modificada(t_pagina* pagina, int direccion_base, char* contenido, int tamanio_pagina);
 
 void agregar_paginas_modificadas(char* file, char* tag, t_list* paginas_modificadas);
-void worker_write(char* file, char* tag, char* direccion_base, char* contenido, int query_id, int socket);
+void worker_write(char* file, char* tag, char* direccion_base, char* contenido, int query_id, int socket_storage, int socket_master);
 
 char* obtener_cadena_leida(t_list* lista_paginas, int direccion_base, int tamanio);
-char* worker_read(char* file, char* tag, char* direccion_base, int tamanio, int query_id, int socket);
-void worker_tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino, int query_id, int socket);
-void worker_commit(char* file, char* tag, int query_id, int socket);
+char* worker_read(char* file, char* tag, char* direccion_base, int tamanio, int query_id, int socket_storage, int socket_master);
+void worker_tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino, int query_id, int socket_storage, int socket_master);
+void worker_commit(char* file, char* tag, int query_id, int socket_storage, int socket_master);
 
-void persistir_pagina(char* file, char* tag, int pagina, int query_id, int socket_storage);
-void worker_flush(char* file, char* tag, int  query_id, int socket);
+void persistir_pagina(char* file, char* tag, int pagina, int query_id, int socket_storage, int socket_master);
+void worker_flush(char* file, char* tag, int  query_id, int socket_storage, int socket_master);
 
-void worker_delete(char* file, char* tag, int query_id, int socket);
+void worker_delete(char* file, char* tag, int query_id, int socket_storage, int socket_master);
 void worker_end(int socket, int query_id);
 
 void destruir_instruccion(void* elemento);
