@@ -111,15 +111,25 @@ int create_fixed_size_file(const char* path, size_t size) {
     int fd = open(path, O_CREAT | O_TRUNC | O_WRONLY, 0644);
     if (fd < 0) return -1;
 
-    // Usar el tamaño de bloque del FS (o un chunk razonable) para el buffer temporal
-    char* zeros = calloc(1, config->block_size);
-    if (!zeros) { close(fd); return -1; }
+    // Si el tamaño es 0, ya hemos creado/truncado el archivo. No hay nada que escribir.
+    if (size == 0) {
+        close(fd);
+        return 0;
+    }
 
-    size_t remaining = size;
-    while (remaining > 0) {
-        size_t chunk = remaining < config->block_size ? remaining : config->block_size;
-        if (write_all(fd, zeros, chunk) < 0) { free(zeros); close(fd); return -1; }
-        remaining -= chunk;
+    // Usar el parámetro 'size' que recibe la función. Esto es más robusto y evita
+    // depender de un estado global (config->block_size) que puede no estar inicializado.
+    char* zeros = calloc(1, size);
+    if (!zeros) {
+        close(fd);
+        return -1;
+    }
+
+    // Escribir todos los bytes de una vez.
+    if (write_all(fd, zeros, size) < 0) {
+        free(zeros);
+        close(fd);
+        return -1;
     }
 
     free(zeros);
