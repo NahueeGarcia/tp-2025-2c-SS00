@@ -22,7 +22,7 @@ int crear_directorios_base(const char* punto_montaje, t_log* logger) {
 int crear_superblock(const char* path, t_log* logger) {
     FILE* f = fopen(path, "w");
     if (!f) { log_error(logger, "fopen superblock: %s", strerror(errno)); return -1; }
-    fprintf(f, "FS_SIZE=4096\nBLOCK_SIZE=128\n");
+    fprintf(f, "FS_SIZE=4096\nBLOCK_SIZE=128\n");    // Valores con los que se crea el superblock
     fclose(f);
     log_debug(logger, "Creado %s", path);
     return 0;
@@ -111,6 +111,7 @@ int leer_superblock_y_recrear_bitmap(const char* superblock_path, const char* bi
     return 0;
 }
 
+// Desde aca tengo que pasarlo debajo de lo que agregue al main
 int crear_bloques_fisicos(const char* blocks_dir, int qty, int block_size, t_log* logger) {
     char block_path[PATH_MAX];
     for (int i = 0; i < qty; ++i) {
@@ -189,7 +190,7 @@ void inicializar_estructura(char* punto_montaje, t_log* logger) {
 
     int block_size = 0, blocks_qty = 0;
     if (leer_superblock_y_recrear_bitmap(superblock_path, bitmap_path, logger, &block_size, &blocks_qty) < 0) return;
-    if (crear_bloques_fisicos(blocks_dir, blocks_qty, block_size, logger) < 0) return;
+    if (crear_bloques_fisicos(blocks_dir, blocks_qty, block_size, logger) < 0) return;   // <---- Aca esta el error
     if (rellenar_block0_y_actualizar_metadata(punto_montaje, block_size, logger) < 0) return;
     if (forzar_hardlink_logico(punto_montaje, logger) < 0) return;
 

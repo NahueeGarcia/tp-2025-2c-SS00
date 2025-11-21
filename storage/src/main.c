@@ -27,7 +27,30 @@ int main(int argc, char* argv[]) {
     } else {
         log_info(logger, "Se mantiene la estructura existente en %s", config->punto_montaje);
     }
+
     
+    // --- Lectura de Superblock ---
+    // Ahora que la estructura está inicializada (o ya existía), leemos el superbloque.
+    char* superblock_path = string_from_format("%s/superblock.config", config->punto_montaje);
+    t_config* superblock_config = iniciar_config(superblock_path);
+
+    if (superblock_config == NULL) {
+        log_error(logger, "Error al leer el superbloque en %s. Asegúrese que el punto de montaje no esté vacío o use FRESH_START=TRUE.", superblock_path);
+        free(superblock_path);
+        destruir_config(config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
+
+    config->block_size = config_get_int_value(superblock_config, "BLOCK_SIZE");
+    config->fs_size = config_get_int_value(superblock_config, "FS_SIZE");
+
+    log_debug(logger, "Superblock leído: FS_SIZE=%d, BLOCK_SIZE=%d", config->fs_size, config->block_size);
+
+    config_destroy(superblock_config);
+    free(superblock_path);
+    // --- Fin Lectura de Superblock ---
+
     // Iniciamos el servidor de escucha
     int fd_escucha = iniciar_servidor(config->puerto_escucha);
     if (fd_escucha == -1) {
@@ -84,30 +107,9 @@ config_storage* configuracion_storage(char* archivo_config){
     char* log_level_str = config_get_string_value(config->config, "LOG_LEVEL");
     config->log_level = log_level_from_string(log_level_str);
 
-    // Obtenemos la ruta del superbloque
-    char* superblock_path = string_from_format("%s/superblock.config", config->punto_montaje);
-
-    // Creamos un config temporal para el superbloque
-    t_config* superblock_config = iniciar_config(superblock_path);
-
-    if (superblock_config != NULL) {
-        // Si el archivo existe, leemos los valores
-        config->block_size = config_get_int_value(superblock_config, "BLOCK_SIZE");
-        config->fs_size = config_get_int_value(superblock_config, "FS_SIZE");
-        config_destroy(superblock_config);
-    } else {
-        // Si el archivo no existe (puede ser en un fresh_start), asignamos valores por defecto.
-        // La funcion inicializar_estructura se encargara de crearlo con los valores correctos.
-        config->block_size = 0;
-        config->fs_size = 0;
-    }
-
-    free(superblock_path);
-
-    // El manejo de hash_index_path seria similar si se necesitara.
-    // char* hash_index_path = string_from_format("%s/blocks_hash_index.config", config->punto_montaje);
-    // ...
-    // free(hash_index_path);    esto es para subir un commit provisorio
+    // Los valores de FS_SIZE y BLOCK_SIZE se cargarán después de una posible inicialización.
+    config->block_size = 0;
+    config->fs_size = 0;
 
     return config;
 }
