@@ -133,7 +133,8 @@ void* atender_cliente(void* argumento){
         Trabajador* trabajador = malloc(sizeof(Trabajador));
         trabajador->socket = socket_cliente;
         trabajador->worker_id = worker_id;
-        trabajador-> ejecutando=NULL;
+        trabajador->ejecutando = NULL;
+        trabajador->desalojando = false;
         pthread_mutex_init(&trabajador->mutex, NULL); // Inicializar el mutex
         list_add(lista_trabajadores, trabajador);
         int total = list_size(lista_trabajadores);
@@ -422,6 +423,7 @@ void* worker_listener(void* arg){
             pthread_mutex_lock(&w->mutex);
             if (w->ejecutando && w->ejecutando->id == (int)id) {
                 w->ejecutando->program_counter = pc;
+                w->desalojando = false;
 
                 if (es_cancelada(id)) {
                     log_info(logger, "## Worker %d devolvió contexto de la Query %d (PC=%d) [CANCELADA]", w->worker_id, id, pc);

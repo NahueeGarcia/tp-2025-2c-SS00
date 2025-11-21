@@ -1,6 +1,7 @@
 #include "../include/main.h"
 #include "../include/query_interpreter.h"
 #include "../include/memoria_interna.h"
+#include <sys/select.h>
 
 config_worker* config;
 t_log* logger;
@@ -136,6 +137,36 @@ void destruir_paginas_modificadas(void* elemento) {
     free(paginas);
 } 
 
+void chequear_desalojo(int socket_master) {
+    fd_set set;
+    struct timeval timeout;
+    int rv;
+
+    FD_ZERO(&set);
+    FD_SET(socket_master, &set);
+
+    timeout.tv_sec = 0;
+    timeout.tv_usec = 0; // No esperar
+
+    rv = select(socket_master + 1, &set, NULL, NULL, &timeout);
+
+    if (rv == -1) {
+        log_error(logger, "Error en select() al chequear desalojo.");
+    } else if (rv > 0 && FD_ISSET(socket_master, &set)) {
+        // Hay datos disponibles para leer
+        t_op_code op_code = recibir_op_code(socket_master);
+        if (op_code == OP_DESALOJAR) {
+            log_debug(logger, "Se recibió solicitud de desalojo del Master.");
+            desalojo_query = 1;
+        } else if (op_code == -1) {
+            log_error(logger, "Se perdió la conexión con el Master durante el chequeo de desalojo.");
+        } else {
+            log_warning(logger, "Se recibió un op_code inesperado (%d) durante la ejecución de una query. Ignorando.", op_code);
+        }
+    }
+    // Si rv == 0, no hay datos, no hacemos nada.
+}
+
 void ejecutar_ciclo_instruccion(){
     while(true) {
         log_debug(logger, "Enviando OP CODE");
@@ -185,6 +216,8 @@ void ejecutar_ciclo_instruccion(){
 
  
         for(int pc = sol_query->pc; pc < list_size(query_actual->instrucciones); pc++){          
+            chequear_desalojo(socket_master);
+
             t_query_instruccion* query_instruccion = list_get(query_actual->instrucciones, pc);
             if( query_instruccion == NULL){
                 break;
@@ -195,7 +228,8 @@ void ejecutar_ciclo_instruccion(){
             ejecutar_instruccion(query_instruccion, sol_query->query_id, socket_storage, socket_master);
 
             if( desalojo_query == 1 ){
-                enviar_contexto_query(sol_query, pc, socket_master);
+                // Le agrego 1 para que cuando se ejecute la sig instrucción no se repita
+                enviar_contexto_query(sol_query, pc + 1, socket_master);
                 desalojo_query = 0;
 
                 list_clean_and_destroy_elements(paginas_modificadas, destruir_paginas_modificadas);
@@ -218,10 +252,9 @@ void ejecutar_ciclo_instruccion(){
 }
 
 void enviar_contexto_query(t_solicitud_query* sol_query, int pc_actualizado, int socket_master){
-    enviar_op_code(socket_master, OP_ENVIAR_CONTEXTO_QUERY);
+    enviar_op_code(socket_master, OP_DESALOJO_OK);
     t_buffer* buffer = crear_buffer();
     buffer_add_uint32(buffer, sol_query->query_id);
-    buffer_add_string(buffer, sol_query->path);
     buffer_add_uint32(buffer, (uint32_t)pc_actualizado);
 
     enviar_buffer(socket_master, buffer);

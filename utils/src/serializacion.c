@@ -243,7 +243,7 @@ void* buffer_read_bytes(t_buffer* buffer, uint32_t* size) {
     
     // 2. Comprobar si hay suficientes datos en el buffer
     if ((buffer->offset + *size) > buffer->size) {
-        log_error(logger, "Error: Se intentó leer %u bytes, pero solo quedan %ld en el buffer.", *size, buffer->size - buffer->offset);
+        log_error(logger, "Error: Se intentó leer %u bytes, pero solo quedan %u en el buffer.", *size, buffer->size - buffer->offset);
         *size = 0;
         return NULL;
     }

@@ -79,7 +79,7 @@ void* planificador_prioridades(void* _) {
             Trabajador* candidato_desalojo = NULL;
             for (int i = 0; i < list_size(lista_trabajadores); i++) {
                 Trabajador* w = list_get(lista_trabajadores, i);
-                if (w->ejecutando && w->ejecutando->prioridad > proxima_consulta->prioridad) {
+                if (w->ejecutando && !w->desalojando && w->ejecutando->prioridad > proxima_consulta->prioridad) {
                     if (!candidato_desalojo || w->ejecutando->prioridad > candidato_desalojo->ejecutando->prioridad) {
                         candidato_desalojo = w;
                     }
@@ -96,6 +96,7 @@ void* planificador_prioridades(void* _) {
         if (trabajador_asignado) {
             if (necesita_desalojo) {
                 enviar_desalojo(trabajador_asignado, proxima_consulta);
+                trabajador_asignado->desalojando = true;
             } else {
                 pthread_mutex_lock(&mutex_cola);
                 Consulta* c = list_remove(cola_consultas->elements, 0);
