@@ -119,7 +119,8 @@ t_pagina* obtener_pagina(t_tabla_paginas* tabla, int numero_pagina){
 }
 
 bool pagina_mas_vieja(t_pagina* candidata, t_pagina* actual_victima){
-    return temporal_gettime(candidata->timestamp) > temporal_gettime(actual_victima->timestamp);
+    if (actual_victima == NULL) return true;
+    return temporal_gettime(candidata->timestamp) < temporal_gettime(actual_victima->timestamp);
 }
 
 // Le pega una sola pasada
@@ -199,12 +200,17 @@ t_pagina* elegir_pagina_victima(t_mem_interna* memoria_interna){
 t_tabla_paginas* obtener_tabla_paginas_victima(t_mem_interna* memoria_interna, t_pagina* victima){
     if(!victima) return NULL;
 
-    bool buscar_tabla_paginas_victima(void* elem){
-        t_tabla_paginas* tabla = (t_tabla_paginas*) elem;
-        return obtener_pagina(tabla, victima->numero_pagina) != NULL;
+    bool la_tabla_contiene_a_la_victima(void* elem_tabla){
+        t_tabla_paginas* tabla = (t_tabla_paginas*) elem_tabla;
+
+        bool es_la_pagina_victima(void* elem_pagina){
+            return elem_pagina == victima;
+        }
+
+        return list_any_satisfy(tabla->paginas, es_la_pagina_victima);
     }
 
-    return list_find(memoria_interna->tabla_paginas, buscar_tabla_paginas_victima);
+    return list_find(memoria_interna->tabla_paginas, la_tabla_contiene_a_la_victima);
 }
 
 void enviar_a_storage(t_pagina* pagina, char* file, char* tag, int socket){
@@ -233,6 +239,10 @@ t_data_reeemplazo_algoritmo* liberar_frame_victima(t_mem_interna* memoria_intern
 
     // Sacar de la lista de su tabla
     t_tabla_paginas* tabla_paginas_victima = obtener_tabla_paginas_victima(memoria_interna, victima);
+
+    if (!tabla_paginas_victima) {
+        return NULL;
+    }
 
     // Si estaba modificada, flush a Storage
     if (victima->bit_modificado) {
