@@ -50,12 +50,6 @@ static void quitar_cancelada(int id) {
     pthread_mutex_unlock(&mutex_canceladas);
 }
 
-// Menor número = mayor prioridad → va antes
-static bool cmp_por_prioridad(void* A, void* B) {
-    Consulta* a = (Consulta*)A;
-    Consulta* b = (Consulta*)B;
-    return a->prioridad < b->prioridad;
-}
 
 //remueve de ready y desaloja si esta en EXEC 
 void cancelar_queries_por_qc_socket(int socket_qc) {
@@ -246,6 +240,18 @@ void* atender_cliente(void* argumento){
         log_warning(logger, "## Se conecta un Query Control para ejecutar la Query %s con prioridad %d - Id asignado: %d. Nivel multiprocesamiento %d",
                     consulta->descripcion, consulta->prioridad, consulta->id, list_size(lista_trabajadores));
         
+        // Hilo se queda esperando a que el QC se desconecte
+        char buffer_basura[1];
+        int bytes_recibidos = recv(socket_cliente, buffer_basura, sizeof(buffer_basura), MSG_WAITALL);
+
+        if (bytes_recibidos <= 0) {
+            // El cliente se desconectó
+            log_warning(logger, "## Se detectó desconexión del Query Control (socket %d). Cancelando sus queries.", socket_cliente);
+            cancelar_queries_por_qc_socket(socket_cliente);
+        }
+
+        // Ya no es necesario mantener el socket abierto
+        close(socket_cliente);
         return NULL;
     }
     
@@ -362,6 +368,7 @@ void* worker_listener(void* arg){
             char* datos = buffer_read_string(buffer);
 
             enviar_op_code(w->ejecutando->socket_qc, OP_LECTURA_FILE);
+            log_info(logger, "## Se envía un mensaje de lectura de la Query %d en el Worker %d al Query Control", w->ejecutando->id, w->worker_id);
 
             t_buffer* respuesta = crear_buffer();
             buffer_add_string(respuesta, file);
