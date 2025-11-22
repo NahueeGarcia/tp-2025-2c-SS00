@@ -40,4 +40,6 @@ void enviar_contexto_query(t_solicitud_query* sol_query, int pc_actualizado, int
 
 void destruir_solicitud_query(t_solicitud_query* sol_query);
 
+void persistir_pags(t_list* paginas_modificadas_por_query, int query_id, int socket_storage, int socket_master);
+
 #endif

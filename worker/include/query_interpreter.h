@@ -57,6 +57,7 @@ typedef struct {
 
 // Lista de t_paginas_modificadas
 extern t_list* paginas_modificadas;
+extern t_list* paginas_modificadas_por_query;
 
 t_instruccion string_a_instruccion(char* instr_str);
 char* instruccion_a_string(t_instruccion instruccion);

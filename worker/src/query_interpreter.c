@@ -269,18 +269,27 @@ char* generar_cadena_modificada(t_pagina* pagina, int direccion_base, char* cont
 }
 
 void agregar_paginas_modificadas(char* file, char* tag, t_list* pags_escritas){
-    // Inicializo la estructura
-    t_paginas_modificadas* modificadas = malloc(sizeof(t_paginas_modificadas));
-    if(modificadas == NULL) {
+    // Se crea una estructura para la lista global de páginas modificadas
+    t_paginas_modificadas* modificadas_global = malloc(sizeof(t_paginas_modificadas));
+    if(modificadas_global == NULL) {
         perror("malloc");
         exit(EXIT_FAILURE);
     }
+    modificadas_global->file = strdup(file);
+    modificadas_global->tag = strdup(tag);
+    modificadas_global->paginas_modificadas = list_duplicate(pags_escritas);
+    list_add(paginas_modificadas, modificadas_global);
 
-    modificadas->file = strdup(file);
-    modificadas->tag = strdup(tag);
-    modificadas->paginas_modificadas = list_duplicate(pags_escritas);
-
-    list_add(paginas_modificadas, modificadas);
+    // Se crea una copia para la lista específica de la query actual, para evitar doble frees y punteros corruptos
+    t_paginas_modificadas* modificadas_query = malloc(sizeof(t_paginas_modificadas));
+    if(modificadas_query == NULL) {
+        perror("malloc");
+        exit(EXIT_FAILURE);
+    }
+    modificadas_query->file = strdup(file);
+    modificadas_query->tag = strdup(tag);
+    modificadas_query->paginas_modificadas = list_duplicate(pags_escritas);
+    list_add(paginas_modificadas_por_query, modificadas_query);
 }
 
 void worker_write(char* file, char* tag, char* direccion_base, char* contenido, int query_id, int socket_storage, int socket_master){
@@ -467,6 +476,12 @@ char* worker_read(char* file, char* tag, char* direccion_base, int tamanio, int 
         t_tabla_paginas* tabla = obtener_tabla_paginas(mem_interna, file, tag);
         t_pagina* pagina = obtener_pagina(tabla, (int)(long) list_get(pags_necesarias, j));
         list_add(lista_pags, pagina);
+
+        // Actualizar timestamp para LRU en caso de acceso a lectura
+        if (mem_interna->algoritmo_reemplazo == LRU) {
+            temporal_destroy(pagina->timestamp);
+            pagina->timestamp = temporal_create();
+        }
     }
 
     char* cadena_leida = obtener_cadena_leida(lista_pags, atoi(direccion_base), tamanio);

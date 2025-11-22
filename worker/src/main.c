@@ -23,6 +23,8 @@ t_list* paginas_modificadas = NULL;
 
 t_list* paginas_en_memoria = NULL;
 
+t_list* paginas_modificadas_por_query = NULL;
+
 int main(int argc, char* argv[]) {
 
     // Argumentos
@@ -43,6 +45,7 @@ int main(int argc, char* argv[]) {
     queries = list_create();
     paginas_modificadas = list_create();
     paginas_en_memoria = list_create();
+    paginas_modificadas_por_query = list_create();
 
     // Conexión al Storage y handshake para obtener tamaño de página
     socket_storage = crear_conexion(config->ip_storage, config->puerto_storage);
@@ -228,6 +231,8 @@ void ejecutar_ciclo_instruccion(){
             ejecutar_instruccion(query_instruccion, sol_query->query_id, socket_storage, socket_master);
 
             if( desalojo_query == 1 ){
+                persistir_pags(paginas_modificadas_por_query, sol_query->query_id, socket_storage, socket_master);
+                
                 // Le agrego 1 para que cuando se ejecute la sig instrucción no se repita
                 enviar_contexto_query(sol_query, pc + 1, socket_master);
                 desalojo_query = 0;
@@ -238,6 +243,7 @@ void ejecutar_ciclo_instruccion(){
                 log_info(logger, "## Query <%i>: Desalojada por pedido del Master", sol_query->query_id);
                 break;
             }
+            // DESALOJO POR PARTE DE ERROR DEL STORAGE
             else if( desalojo_query == 2 ){
                 desalojo_query = 0;
                 list_clean_and_destroy_elements(paginas_modificadas, destruir_paginas_modificadas);
@@ -246,7 +252,9 @@ void ejecutar_ciclo_instruccion(){
         }
 
         destruir_solicitud_query(sol_query);
-       
+
+        // No destruyo ya que comparto datos y de destruir se encarga más adelante
+        list_clean_and_destroy_elements(paginas_modificadas_por_query, destruir_paginas_modificadas);
     }
 
 }
@@ -266,5 +274,12 @@ void destruir_solicitud_query( t_solicitud_query* sol_query){
     if( sol_query!=NULL) {
         free(sol_query->path);
         free(sol_query);
+    }
+}
+
+void persistir_pags(t_list* paginas_modificadas_por_query, int query_id, int socket_storage, int socket_master){
+    for(int i = 0; i < list_size(paginas_modificadas_por_query); i++){
+        t_paginas_modificadas* pags = list_get(paginas_modificadas_por_query, i);
+        worker_flush(pags->file, pags->tag, query_id, socket_storage, socket_master);
     }
 }

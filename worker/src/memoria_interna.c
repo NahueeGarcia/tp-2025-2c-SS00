@@ -321,6 +321,12 @@ void sobrescribir_pagina(t_pagina* pagina, char* contenido_modificado){
     // Copia exactamente los bytes que tiene contenido_modificado, sin '\0'
     memcpy(pagina->contenido, contenido_modificado, len);
     pagina->bit_modificado = 1;
+    
+    // Actualizar timestamp solo si el algoritmo es LRU
+    if (mem_interna->algoritmo_reemplazo == LRU) {
+        temporal_destroy(pagina->timestamp);
+        pagina->timestamp = temporal_create();
+    }
 }
 
 t_list* cuento_con_pags_necesarias(char* file, char* tag, t_list* pags_necesarias){
