@@ -391,39 +391,57 @@ int storage_write_block(char* file, char* tag, uint32_t bloque_logico, char* con
         }
         write_block_to_disk(nuevo_bloque_fisico, contenido, longitud);
         m->bloques[bloque_logico] = nuevo_bloque_fisico;
-    } else {
-        // El bloque lógico apuntaba a un bloque físico, verificar CoW
-        int refs = contar_referencias_a_bloque(phys_actual);
-        if (refs > 1) {
-            // Hay otras referencias, se necesita CoW
-            int nuevo_bloque_fisico = bitmap_find_free();
-            if (nuevo_bloque_fisico < 0) {
-                log_error(logger, "storage_write_block: No hay bloques libres para CoW.");
-                metadata_free(m);
-                return -1;
+            } else {
+                // El bloque lógico apuntaba a un bloque físico, verificar CoW
+                // OJO: La funcion contar_referencias_a_bloque es lenta y resetea el cache. 
+                // Idealmente, se deberia mantener un contador de referencias por bloque.
+                // Pero para esta implementacion, la usaremos.
+                int refs = contar_referencias_a_bloque(phys_actual); 
+                
+                if (refs > 1) { // Hay otras referencias, se necesita CoW
+                    int nuevo_bloque_fisico = bitmap_find_free();
+                    if (nuevo_bloque_fisico < 0) {
+                        log_error(logger, "storage_write_block: No hay bloques libres para CoW.");
+                        metadata_free(m);
+                        return -1;
+                    }
+                    
+                    log_info(logger, "CoW: El bloque físico %u está referenciado %d veces. Copiando a nuevo bloque %u.", phys_actual, refs, nuevo_bloque_fisico);
+                    write_block_to_disk(nuevo_bloque_fisico, contenido, longitud);
+    
+                    // Almacenar el bloque antiguo ANTES de actualizar el FCB
+                    uint32_t bloque_fisico_antiguo_CoW = m->bloques[bloque_logico]; 
+    
+                    m->bloques[bloque_logico] = nuevo_bloque_fisico; // Apuntar el FCB al nuevo bloque
+    
+                    // Ahora, el bloque antiguo ha perdido una referencia de este FCB.
+                    // Si nadie más lo referencia, debe ser liberado.
+                    // Recontamos para verificar las referencias restantes al bloque_fisico_antiguo_CoW.
+                    if (contar_referencias_a_bloque(bloque_fisico_antiguo_CoW) == 0) {
+                        log_info(logger, "Liberando bloque físico %u (sin referencias post-CoW)", bloque_fisico_antiguo_CoW);
+                        bitmap_mark_free(bloque_fisico_antiguo_CoW);
+                        // Opcional: eliminar hash del índice si lo tenía
+                        // (Esto es más complejo ya que no sabemos el hash del bloque antiguo fácilmente aquí.
+                        // Podría ser necesario modificar el índice para manejar las referencias a bloques.)
+                    }
+                } else { // Es la única referencia, se puede escribir directamente
+                    write_block_to_disk(phys_actual, contenido, longitud);
+                }
             }
-            log_info(logger, "CoW: El bloque físico %u está referenciado %d veces. Copiando a nuevo bloque %d.", phys_actual, refs, nuevo_bloque_fisico);
-            write_block_to_disk(nuevo_bloque_fisico, contenido, longitud);
-            m->bloques[bloque_logico] = nuevo_bloque_fisico;
-        } else {
-            // Es la única referencia, se puede escribir directamente
-            write_block_to_disk(phys_actual, contenido, longitud);
-        }
-    }
-
-    // Invalidar el hash del bloque que acabamos de escribir, para que se recalcule en el commit
-    free(m->block_hashes[bloque_logico]);
-    m->block_hashes[bloque_logico] = NULL;
-
-    // Actualizar el hard link para que apunte al bloque físico correcto
-    actualizar_hard_link(file, tag, bloque_logico, m->bloques[bloque_logico]);
-
-    metadata_save(file, tag, m);
-    metadata_free(m);
-    log_info(logger, "storage_write_block: Escrito bloque lógico %u de %s:%s", bloque_logico, file, tag);
-    return 0;
+    
+            // Invalidar el hash del bloque que acabamos de escribir, para que se recalcule en el commit
+            free(m->block_hashes[bloque_logico]);
+            m->block_hashes[bloque_logico] = NULL;
+    
+            // Actualizar el hard link para que apunte al bloque físico correcto
+            actualizar_hard_link(file, tag, bloque_logico, m->bloques[bloque_logico]);
+    
+            metadata_save(file, tag, m);
+            metadata_free(m);
+            log_info(logger, "storage_write_block: Escrito bloque lógico %u de %s:%s", bloque_logico, file, tag);
+            return 0;
 }
-
+    
 char* storage_read_block(char* file, char* tag, uint32_t bloque_logico, uint32_t* out_longitud) {
     metadata_t* m = metadata_load(file, tag);
     if (!m) {
@@ -435,13 +453,13 @@ char* storage_read_block(char* file, char* tag, uint32_t bloque_logico, uint32_t
         metadata_free(m);
         return NULL;
     }
-
+    
     uint32_t phys = m->bloques[bloque_logico];
-
+    
     // Si leemos un bloque nulo enviamos un str vacío
     if (phys == 0) {
         log_debug(logger, "storage_read_block: Leyendo bloque lógico %u que apunta a bloque físico 0 (nulo). Devolviendo string vacío.", bloque_logico);
-        
+                
         char* data = strdup("");
         if (data == NULL) {
             log_error(logger, "storage_read_block: Fallo al alocar memoria para string vacío.");
@@ -449,33 +467,33 @@ char* storage_read_block(char* file, char* tag, uint32_t bloque_logico, uint32_t
             return NULL;
         }
         *out_longitud = 0;
-        
+                
         metadata_free(m);
         log_info(logger, "storage_read_block: Leído bloque lógico %u de %s:%s", bloque_logico, file, tag);
         return data;
     }
-
-    char* data = read_block_from_disk(phys, out_longitud);
     
+    char* data = read_block_from_disk(phys, out_longitud);
+            
     metadata_free(m);
     log_info(logger, "storage_read_block: Leído bloque lógico %u de %s:%s", bloque_logico, file, tag);
     return data;
 }
-
+    
 int storage_delete_tag(char* file, char* tag) {
     metadata_t* m = metadata_load(file, tag);
     if (!m) {
         log_error(logger, "storage_delete_tag: Metadata no encontrada para %s:%s", file, tag);
         return -1;
     }
-
+    
     // Comprobar si el archivo se puede borrar
     if (!m->is_deletable) {
         log_error(logger, "storage_delete_tag: El tag %s:%s está protegido y no se puede eliminar.", file, tag);
         metadata_free(m);
         return -1; // O un código de error específico para "protegido"
     }
-
+    
     // Liberar bloques no referenciados
     for (uint32_t i = 0; i < m->bloques_count; ++i) {
         uint32_t phys = m->bloques[i];
@@ -484,23 +502,23 @@ int storage_delete_tag(char* file, char* tag) {
             // Opcional: buscar hash y eliminarlo del índice
         }
     }
-
+    
     // Borrar hard links, directorio lógico y metadata
     for (uint32_t i = 0; i < m->bloques_count; ++i) {
         eliminar_hard_link(file, tag, i);
     }
-
+    
     char path[PATH_MAX];
     snprintf(path, sizeof(path), "%s/files/%s/%s/logical_blocks", config->punto_montaje, file, tag);
     rmdir(path);
-    
+            
     snprintf(path, sizeof(path), "%s/files/%s/%s/metadata.config", config->punto_montaje, file, tag);
     remove(path);
-
+    
     snprintf(path, sizeof(path), "%s/files/%s/%s", config->punto_montaje, file, tag);
     rmdir(path); // Borra el dir del tag
-
+    
     metadata_free(m);
     log_info(logger, "storage_delete_tag: Eliminado %s:%s", file, tag);
     return 0;
-}
+}    

@@ -283,14 +283,11 @@ void agregar_paginas_modificadas(char* file, char* tag, t_list* pags_escritas){
 }
 
 void worker_write(char* file, char* tag, char* direccion_base, char* contenido, int query_id, int socket_storage, int socket_master){
-    log_debug(logger, "Query <%i>: Entrando en worker_write.", query_id);
     t_list* pags_necesarias = obtener_paginas_necesarias(direccion_base, strlen(contenido));
-    log_debug(logger, "WW_DEBUG: Después de obtener_paginas_necesarias. Tamaño: %d", list_size(pags_necesarias));
 
     // Crear una copia de la lista de páginas necesarias ANTES de que sea modificada internamente
     t_list* pags_para_registrar = list_duplicate(pags_necesarias);
 
-    log_debug(logger, "WW_DEBUG: Antes de llamar a cuento_con_pags_necesarias");
     t_list* pags_faltantes = cuento_con_pags_necesarias(file, tag, pags_necesarias);
 
     if(!list_is_empty(pags_faltantes)){
@@ -366,117 +363,88 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
     list_destroy(pags_para_registrar);
 }
 
-char* obtener_cadena_leida(t_list* lista_paginas, int direccion_base, int tamanio){
-    bool ordenar_por_numero(void* a, void* b) {
-        t_pagina* pag_a = (t_pagina*) a;
-        t_pagina* pag_b = (t_pagina*) b;
-
-        if (pag_a->numero_pagina < pag_b->numero_pagina) return true;
-        if (pag_a->numero_pagina > pag_b->numero_pagina) return false;
-        return 0;
-    }
-    list_sort(lista_paginas, ordenar_por_numero);
-
-    char* cadena_leida = calloc(tamanio + 1, sizeof(char));
-    int bytes_restantes = tamanio;
-    int offset_cadena = 0;
-
-     for (int i = 0; i < list_size(lista_paginas) && bytes_restantes > 0; i++) {
-        t_pagina* pagina = (t_pagina*) list_get(lista_paginas, i);
-
-        int byte_inicio_pagina = pagina->numero_pagina * tamanio_pagina;
-        int byte_fin_pagina = byte_inicio_pagina + tamanio_pagina - 1;
-
-        // Verificar si la página contiene algún byte que necesitamos
-        if (direccion_base > byte_fin_pagina || direccion_base + bytes_restantes - 1 < byte_inicio_pagina) {
-            continue;
-        }
-
-        // Calcular los offsets dentro de la página
-        int offset_inicio_en_pagina = (direccion_base > byte_inicio_pagina) ? (direccion_base - byte_inicio_pagina) : 0;
-        int offset_fin_en_pagina = ((direccion_base + bytes_restantes - 1) < byte_fin_pagina) ?
-                                   (direccion_base + bytes_restantes - 1 - byte_inicio_pagina) :
-                                   (tamanio_pagina - 1);
-
-        int bytes_a_copiar = offset_fin_en_pagina - offset_inicio_en_pagina + 1;
-
-        // Copiar los bytes al buffer final
-        for (int j = 0; j < bytes_a_copiar; j++){
-            cadena_leida[offset_cadena++] = ((char*)pagina->contenido)[offset_inicio_en_pagina + j];
-        }
-
-        bytes_restantes -= bytes_a_copiar;
-    }
-
-    // Terminar con '\0'
-    cadena_leida[offset_cadena] = '\0';
-
-    return cadena_leida;
-}
-
 char* worker_read(char* file, char* tag, char* direccion_base, int tamanio, int query_id, int socket_storage, int socket_master){
 
     t_list* pags_necesarias = obtener_paginas_necesarias(direccion_base, tamanio);
-    t_list* pags_faltantes = cuento_con_pags_necesarias(file, tag, pags_necesarias);
-    t_list* lista_pags = list_create();
-
-    if(!list_is_empty(pags_faltantes)){
-        // Caso en el que no tengo paginas suficientes en mi memoria interna -> Lo pido directamente en el storage
-        t_list* paginas_storage = recibir_paginas_storage(socket_storage, socket_master, pags_faltantes, file, tag, query_id);
-
-        for(int i = 0; i < list_size(paginas_storage); i++){
-            // Deberia deserealizar los paquetes
-            t_pagina* pag_deserealizada = deserealizar_pagina(list_get(paginas_storage, i));
-
-            // Log Obligatorio
-            log_info(logger, "Query <%i>: - Memoria Miss - File: <%s> - Tag: <%s> - Pagina: <%i>", query_id, file, tag, pag_deserealizada->numero_pagina);
-
-            bool frame_liberado = false;
-            t_data_reeemplazo_algoritmo* data = NULL;
-            int frame = buscar_frame_libre(mem_interna, &frame_liberado, &data, socket_storage, query_id);
-            t_pagina* pag = crear_pagina(mem_interna, frame, pag_deserealizada->contenido, pag_deserealizada->numero_pagina);
-
-            free(pag_deserealizada->contenido);
-            temporal_destroy(pag_deserealizada->timestamp);
-            free(pag_deserealizada);
-
-            if(frame_liberado){
-                // Log Obligatorio
-                log_info(logger, "Query <%i>: Se libera el Marco: <%i> perteneciente al - File: <%s> - Tag: <%s>", query_id, frame, file, tag);
-
-                // Log Obligatorio
-                log_info(logger, "## Query <%i>: Se reemplaza la página <%s:%s>/<%i> por la <%s:%s>/<%i>", query_id, data->file, data->tag, data->numero_pagina, file, tag, pag->numero_pagina);
-
-                if(data) free(data);
-            }               
-            else{
-                // Log Obligatorio
-                log_info(logger, "Query <%i>: Se asigna el Marco: <%i> a la Página: <%i> perteneciente al - File: <%s> - Tag: <%s>", query_id, frame, pag->numero_pagina, file, tag);
-            }
-
-            // Enviar uno por uno a memoria interna
-            agregar_pagina(mem_interna, file, tag, pag);
-
-            // Log Obligatorio
-            log_info(logger, "Query <%i>: - Memoria Add - File: <%s> - Tag: <%s> - Pagina: <%i> - Marco: <%i>", query_id, file, tag, pag->numero_pagina, pag->frame);
-
-            list_remove_element(pags_necesarias, list_get(pags_faltantes, i));
-            list_add(lista_pags, pag);
-        }
-        list_destroy_and_destroy_elements(paginas_storage, (void*)destruir_buffer);
+    
+    // Ordenamos los NÚMEROS de página para asegurar una lectura secuencial del "archivo".
+    bool ordenar_numeros(void* a, void* b) {
+        return (int)(long)a < (int)(long)b;
     }
+    list_sort(pags_necesarias, ordenar_numeros);
 
-    for(int j = 0; j < list_size(pags_necesarias); j++){
+    // Preparamos el buffer final donde acumularemos el resultado.
+    char* cadena_leida = calloc(tamanio + 1, sizeof(char));
+    int bytes_restantes = tamanio;
+    int offset_cadena = 0;
+    int dir_base_int = atoi(direccion_base);
+
+    // Iteramos por cada página necesaria, una a la vez.
+    for (int i = 0; i < list_size(pags_necesarias) && bytes_restantes > 0; i++) {
+        int num_pagina = (int)(long)list_get(pags_necesarias, i);
+        t_pagina* pagina = NULL;
+
+        // Nos aseguramos que la página actual esté en memoria.
         t_tabla_paginas* tabla = obtener_tabla_paginas(mem_interna, file, tag);
-        t_pagina* pagina = obtener_pagina(tabla, (int)(long) list_get(pags_necesarias, j));
-        list_add(lista_pags, pagina);
+        pagina = (tabla == NULL) ? NULL : obtener_pagina(tabla, num_pagina);
+        
+        if (pagina == NULL) {
+            // La página no está en memoria (miss inicial o fue desalojada), la buscamos en Storage.
+            log_info(logger, "Query <%i>: - Memoria Miss - File: <%s> - Tag: <%s> - Pagina: <%i>", query_id, file, tag, num_pagina);
+            
+            t_list* pag_a_buscar = list_create();
+            list_add(pag_a_buscar, (void*)(long)num_pagina);
+            t_list* paginas_storage = recibir_paginas_storage(socket_storage, socket_master, pag_a_buscar, file, tag, query_id);
+            
+            if (!list_is_empty(paginas_storage)) {
+                t_pagina* pag_deserealizada = deserealizar_pagina(list_get(paginas_storage, 0));
+                
+                bool frame_liberado = false;
+                t_data_reeemplazo_algoritmo* data = NULL;
+                int frame = buscar_frame_libre(mem_interna, &frame_liberado, &data, socket_storage, query_id);
+                pagina = crear_pagina(mem_interna, frame, pag_deserealizada->contenido, pag_deserealizada->numero_pagina);
+                
+                free(pag_deserealizada->contenido);
+                temporal_destroy(pag_deserealizada->timestamp);
+                free(pag_deserealizada);
+
+                if(frame_liberado){
+                     log_info(logger, "Query <%i>: Se libera el Marco: <%i> perteneciente al - File: <%s> - Tag: <%s>", query_id, frame, data->file, data->tag);
+                     log_info(logger, "## Query <%i>: Se reemplaza la página <%s:%s>/<%i> por la <%s:%s>/<%i>", query_id, data->file, data->tag, data->numero_pagina, file, tag, pagina->numero_pagina);
+                     if(data) free(data);
+                } else {
+                     log_info(logger, "Query <%i>: Se asigna el Marco: <%i> a la Página: <%i> perteneciente al - File: <%s> - Tag: <%s>", query_id, frame, pagina->numero_pagina, file, tag);
+                }
+                agregar_pagina(mem_interna, file, tag, pagina);
+                log_info(logger, "Query <%i>: - Memoria Add - File: <%s> - Tag: <%s> - Pagina: <%i> - Marco: <%i>", query_id, file, tag, pagina->numero_pagina, pagina->frame);
+            }
+            list_destroy(pag_a_buscar);
+            list_destroy_and_destroy_elements(paginas_storage, (void*)destruir_buffer);
+        }
+
+        if (pagina == NULL) {
+            log_error(logger, "Query <%i>: No se pudo obtener la página %d desde Storage. La lectura será incompleta.", query_id, num_pagina);
+            continue; 
+        }
+
+        // Copiamos la porción de datos de esta página.
+        int direccion_absoluta_actual = dir_base_int + offset_cadena;
+        int offset_en_pagina = direccion_absoluta_actual % tamanio_pagina;
+
+        int bytes_a_leer_desde_esta_pagina = tamanio_pagina - offset_en_pagina;
+        if (bytes_a_leer_desde_esta_pagina > bytes_restantes) {
+            bytes_a_leer_desde_esta_pagina = bytes_restantes;
+        }
+
+        if(bytes_a_leer_desde_esta_pagina > 0) {
+            memcpy(cadena_leida + offset_cadena, pagina->contenido + offset_en_pagina, bytes_a_leer_desde_esta_pagina);
+            offset_cadena += bytes_a_leer_desde_esta_pagina;
+            bytes_restantes -= bytes_a_leer_desde_esta_pagina;
+        }
     }
 
-    char* cadena_leida = obtener_cadena_leida(lista_pags, atoi(direccion_base), tamanio);
-
+    cadena_leida[tamanio] = '\0';
     list_destroy(pags_necesarias);
-    list_destroy(pags_faltantes);
-    list_destroy(lista_pags);
 
     return cadena_leida;
 }
