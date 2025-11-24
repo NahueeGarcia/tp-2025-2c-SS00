@@ -7,6 +7,7 @@
 #include "../../utils/include/estructuras.h"
 #include "../../utils/include/serializacion.h"
 #include <commons/temporal.h>
+#include <unistd.h>
 
 extern int tamanio_pagina;
 extern config_worker* config;
@@ -62,7 +63,7 @@ t_mem_interna* iniciar_memoria_interna();
 
 t_pagina* crear_pagina(t_mem_interna* memoria_interna, int frame, void* contenido, int numero_pagina);
 
-int buscar_frame_libre(t_mem_interna* memoria_interna, bool* frame_liberado, t_data_reeemplazo_algoritmo** data, int socket);
+int buscar_frame_libre(t_mem_interna* memoria_interna, bool* frame_liberado, t_data_reeemplazo_algoritmo** data, int socket, int query_id);
 
 void agregar_pagina(t_mem_interna* memoria_interna, char* file, char* tag, t_pagina* pagina);
 
@@ -81,10 +82,10 @@ t_pagina* elegir_pagina_victima(t_mem_interna* memoria_interna);
 
 t_tabla_paginas* obtener_tabla_paginas_victima(t_mem_interna* memoria_interna, t_pagina* victima);
 
-void enviar_a_storage(t_pagina* pagina, char* file, char* tag, int socket);
+void enviar_a_storage(t_pagina* pagina, char* file, char* tag, int socket, int query_id);
 
 // Devuelve la data de la victima
-t_data_reeemplazo_algoritmo* liberar_frame_victima(t_mem_interna* memoria_interna, int socket_storage);
+t_data_reeemplazo_algoritmo* liberar_frame_victima(t_mem_interna* memoria_interna, int socket_storage, int query_id);
 
 void liberar_tabla_paginas(void* elem);
 

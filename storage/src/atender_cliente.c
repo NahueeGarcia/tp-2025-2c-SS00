@@ -115,10 +115,11 @@ void* atender_cliente(void* arg) {
                 char* tag = buffer_read_string(buffer);
                 //uint32_t longitud = 0;
                 uint32_t bloque_logico = buffer_read_uint32(buffer);
-                char* contenido = buffer_read_string(buffer); 
+                uint32_t contenido_len;
+                void* contenido = buffer_read_bytes(buffer, &contenido_len); 
                 log_debug(logger, "[Query %u] WRITE: File=%s, Tag=%s, Bloque Lógico=%u", query_id, file, tag, bloque_logico);
 
-                int resultado = storage_write_block(file, tag, bloque_logico, contenido, strlen(contenido));
+                int resultado = storage_write_block(file, tag, bloque_logico, contenido, contenido_len);
                 enviar_op_code(socket_cliente, resultado == 0 ? OP_STORAGE_OK : OP_STORAGE_ERROR);
 
                 if(resultado == 0) {

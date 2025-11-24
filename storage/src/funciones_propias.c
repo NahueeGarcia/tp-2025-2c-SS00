@@ -380,32 +380,35 @@ int storage_write_block(char* file, char* tag, uint32_t bloque_logico, char* con
     }
 
     uint32_t phys_actual = m->bloques[bloque_logico];
-    int refs = contar_referencias_a_bloque(phys_actual);
 
-    if (refs > 1) { // Copy-on-Write
+    if (phys_actual == 0) {
+        // El bloque lógico estaba vacío, se asigna uno nuevo
         int nuevo_bloque_fisico = bitmap_find_free();
         if (nuevo_bloque_fisico < 0) {
-            log_error(logger, "storage_write_block: No hay bloques libres para CoW");
+            log_error(logger, "storage_write_block: No hay bloques libres para asignar.");
             metadata_free(m);
             return -1;
         }
-        log_info(logger, "CoW: Bloque %u referenciado %d veces. Copiando a nuevo bloque %d", phys_actual, refs, nuevo_bloque_fisico);
-        
         write_block_to_disk(nuevo_bloque_fisico, contenido, longitud);
         m->bloques[bloque_logico] = nuevo_bloque_fisico;
-    
-    } else { // Escribir directamente
-        int bloque_a_escribir = phys_actual;
-        if (phys_actual == 0) { // Bloque no asignado
-            bloque_a_escribir = bitmap_find_free();
-            if (bloque_a_escribir < 0) {
-                log_error(logger, "storage_write_block: No hay bloques libres para asignar");
+    } else {
+        // El bloque lógico apuntaba a un bloque físico, verificar CoW
+        int refs = contar_referencias_a_bloque(phys_actual);
+        if (refs > 1) {
+            // Hay otras referencias, se necesita CoW
+            int nuevo_bloque_fisico = bitmap_find_free();
+            if (nuevo_bloque_fisico < 0) {
+                log_error(logger, "storage_write_block: No hay bloques libres para CoW.");
                 metadata_free(m);
                 return -1;
             }
-            m->bloques[bloque_logico] = bloque_a_escribir;
+            log_info(logger, "CoW: El bloque físico %u está referenciado %d veces. Copiando a nuevo bloque %d.", phys_actual, refs, nuevo_bloque_fisico);
+            write_block_to_disk(nuevo_bloque_fisico, contenido, longitud);
+            m->bloques[bloque_logico] = nuevo_bloque_fisico;
+        } else {
+            // Es la única referencia, se puede escribir directamente
+            write_block_to_disk(phys_actual, contenido, longitud);
         }
-        write_block_to_disk(bloque_a_escribir, contenido, longitud);
     }
 
     // Invalidar el hash del bloque que acabamos de escribir, para que se recalcule en el commit

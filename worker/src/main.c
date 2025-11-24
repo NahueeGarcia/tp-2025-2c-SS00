@@ -124,6 +124,8 @@ config_worker* configuracion_worker(char* archivo_config){
     char* log_level_str = config_get_string_value(config->config, "LOG_LEVEL");
     config->log_level = log_level_from_string(log_level_str);
 
+    config->retardo_instruccion = config_get_int_value(config->config, "RETARDO_INSTRUCCION");
+
     return config;
 }
 
@@ -228,7 +230,13 @@ void ejecutar_ciclo_instruccion(){
 
             // Log Obligatorio
             log_info(logger, "## Query <%i>: FETCH - Program Counter: <%i> - <%s>", query_actual->id, pc, instruccion_a_string(query_instruccion->instruccion));
+            bool fue_instruccion_end = query_instruccion->instruccion == END;
             ejecutar_instruccion(query_instruccion, sol_query->query_id, socket_storage, socket_master);
+            usleep(config->retardo_instruccion * 1000);
+
+            if(fue_instruccion_end){
+                break;
+            }
 
             if( desalojo_query == 1 ){
                 persistir_pags(paginas_modificadas_por_query, sol_query->query_id, socket_storage, socket_master);

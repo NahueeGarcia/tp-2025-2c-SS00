@@ -68,6 +68,7 @@ typedef struct
     char* algoritmo_reemplazo;
     char* path_scripts;
     t_log_level log_level;
+    int retardo_instruccion;
 } config_worker;
 
 typedef struct

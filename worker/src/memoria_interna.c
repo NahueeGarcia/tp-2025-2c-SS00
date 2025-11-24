@@ -36,8 +36,15 @@ t_pagina* crear_pagina(t_mem_interna* memoria_interna, int frame, void* contenid
     pag->bit_modificado = 0;
     pag->timestamp = temporal_create();
 
-    // Copiar contenido al frame físico
-    memcpy(pag->contenido, contenido, tamanio_pagina);
+    // Copiar contenido al frame físico de forma segura
+    size_t contenido_len = strlen(contenido);
+    memcpy(pag->contenido, contenido, contenido_len);
+    if (contenido_len < tamanio_pagina) {
+        memset(pag->contenido + contenido_len, 0, tamanio_pagina - contenido_len);
+    }
+
+    // Retardo por acceso a memoria (copia de contenido al frame)
+    usleep(config->retardo_memoria * 1000);
 
     // Marcar el frame como ocupado
     memoria_interna->frames_libres[frame] = 1;
@@ -45,7 +52,7 @@ t_pagina* crear_pagina(t_mem_interna* memoria_interna, int frame, void* contenid
     return pag;
 }
 
-int buscar_frame_libre(t_mem_interna* memoria_interna, bool* frame_liberado, t_data_reeemplazo_algoritmo** data, int socket){
+int buscar_frame_libre(t_mem_interna* memoria_interna, bool* frame_liberado, t_data_reeemplazo_algoritmo** data, int socket, int query_id){
     // Buscar un frame libre
     int frame = -1;
     for(int i = 0; i < memoria_interna->cantidad_frames; i++){
@@ -57,7 +64,7 @@ int buscar_frame_libre(t_mem_interna* memoria_interna, bool* frame_liberado, t_d
 
     // Si no hay frame libre, liberar uno con el algoritmo de reemplazo
     if(frame == -1){
-        t_data_reeemplazo_algoritmo* victima = liberar_frame_victima(memoria_interna, socket);
+        t_data_reeemplazo_algoritmo* victima = liberar_frame_victima(memoria_interna, socket, query_id);
         *frame_liberado = true;
 
         frame = victima->frame;
@@ -115,6 +122,18 @@ t_pagina* obtener_pagina(t_tabla_paginas* tabla, int numero_pagina){
     if(tabla == NULL) return NULL;
 
     t_pagina* pagina = list_find(tabla->paginas, buscar_pagina);
+
+    if (pagina != NULL) {
+        // Actualizar bit de uso para CLOCK-M
+        pagina->bit_uso = 1;
+        // Actualizar timestamp para LRU
+        if (mem_interna->algoritmo_reemplazo == LRU) {
+            temporal_destroy(pagina->timestamp);
+            pagina->timestamp = temporal_create();
+        }
+        // Retardo por acceso a memoria
+        usleep(config->retardo_memoria * 1000);
+    }
     return pagina;
 }
 
@@ -213,27 +232,30 @@ t_tabla_paginas* obtener_tabla_paginas_victima(t_mem_interna* memoria_interna, t
     return list_find(memoria_interna->tabla_paginas, la_tabla_contiene_a_la_victima);
 }
 
-void enviar_a_storage(t_pagina* pagina, char* file, char* tag, int socket){
-    enviar_op_code(socket, OP_ENVIAR_PAGINA);
+void enviar_a_storage(t_pagina* pagina, char* file, char* tag, int socket, int query_id){
+    enviar_query_id(socket, query_id);
+    enviar_op_code(socket, OP_PERSISTIR_PAGINA);
+    
     t_buffer* buffer = crear_buffer();
-    buffer_add_uint32(buffer, (uint32_t) pagina->numero_pagina);
     buffer_add_string(buffer, file);
     buffer_add_string(buffer, tag);
+    buffer_add_uint32(buffer, (uint32_t) pagina->numero_pagina);
 
-    // Enviar contenido verdadero
-    char* contenido_str = malloc(tamanio_pagina + 1);
-    memcpy(contenido_str, pagina->contenido, tamanio_pagina);
-    contenido_str[tamanio_pagina] = '\0';
+    // Enviar contenido como bytes, no como string
+    buffer_add_bytes(buffer, pagina->contenido, tamanio_pagina);
 
-    buffer_add_string(buffer, contenido_str);
-
-    free(contenido_str);
     enviar_buffer(socket, buffer);
     destruir_buffer(buffer);
+
+    // Esperar respuesta para mantener la sincronización
+    t_op_code op = recibir_op_code(socket);
+    if (op != OP_STORAGE_OK) {
+        log_error(logger, "Error al persistir la página víctima %s:%s (página %d) durante el reemplazo.", file, tag, pagina->numero_pagina);
+    }
 }
 
 // Te devuelve la víctima
-t_data_reeemplazo_algoritmo* liberar_frame_victima(t_mem_interna* memoria_interna, int socket_storage){
+t_data_reeemplazo_algoritmo* liberar_frame_victima(t_mem_interna* memoria_interna, int socket_storage, int query_id){
     t_pagina* victima = elegir_pagina_victima(memoria_interna);
     if (!victima) return NULL;
 
@@ -246,7 +268,7 @@ t_data_reeemplazo_algoritmo* liberar_frame_victima(t_mem_interna* memoria_intern
 
     // Si estaba modificada, flush a Storage
     if (victima->bit_modificado) {
-        enviar_a_storage(victima, tabla_paginas_victima->file, tabla_paginas_victima->tag, socket_storage);
+        enviar_a_storage(victima, tabla_paginas_victima->file, tabla_paginas_victima->tag, socket_storage, query_id);
     }
 
     int frame = victima->frame;
@@ -327,6 +349,9 @@ void sobrescribir_pagina(t_pagina* pagina, char* contenido_modificado){
         temporal_destroy(pagina->timestamp);
         pagina->timestamp = temporal_create();
     }
+
+    // Retardo por acceso a memoria (escritura en página)
+    usleep(config->retardo_memoria * 1000);
 }
 
 t_list* cuento_con_pags_necesarias(char* file, char* tag, t_list* pags_necesarias){

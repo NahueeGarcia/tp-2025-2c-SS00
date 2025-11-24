@@ -213,59 +213,49 @@ t_list* recibir_paginas_storage(int socket_storage, int socket_master, t_list* p
 }
 
 char* generar_cadena_modificada(t_pagina* pagina, int direccion_base, char* contenido, int tamanio_pagina){
-    char* contenido_actual = pagina->contenido;
-    int len_actual = strlen(contenido_actual);
-    int len_total_write = string_length(contenido);
-
-    // Byte inicial de la página en espacio lógico
-    int byte_inicio_pagina = pagina->numero_pagina * tamanio_pagina;
-
-    // Calcular qué parte del contenido completo corresponde a esta página
-    int offset_inicio = 0;
-    if (direccion_base > byte_inicio_pagina) {
-        offset_inicio = direccion_base - byte_inicio_pagina;
+    char* contenido_nueva_pagina = malloc(tamanio_pagina + 1);
+    if (contenido_nueva_pagina == NULL) {
+        perror("malloc");
+        exit(EXIT_FAILURE);
     }
 
-    // Cuántos bytes desde el contenido entran en esta página
-    int offset_en_contenido = (byte_inicio_pagina > direccion_base) ? 0 : byte_inicio_pagina - direccion_base;
-    int espacio_disponible = tamanio_pagina - offset_inicio;
-    int bytes_a_copiar = (len_total_write - offset_en_contenido <= espacio_disponible) ? 
-                          (len_total_write - offset_en_contenido) : espacio_disponible;
-
-    if (bytes_a_copiar <= 0) {
-        // Nada que escribir en esta página
-        char* copia = malloc(len_actual + 1);
-        strcpy(copia, contenido_actual);
-        return copia;
+    // Copiar el contenido original de la página de forma segura
+    memset(contenido_nueva_pagina, 0, tamanio_pagina); // Limpiamos primero
+    size_t longitud_antigua = strlen(pagina->contenido);
+    size_t longitud_a_copiar = (longitud_antigua > tamanio_pagina) ? tamanio_pagina : longitud_antigua;
+    if(longitud_a_copiar > 0) { // Solo copiar si hay contenido real para copiar
+        memcpy(contenido_nueva_pagina, pagina->contenido, longitud_a_copiar);
     }
 
-    // Crear nuevo buffer
-    int longitud_nueva = (offset_inicio + bytes_a_copiar > len_actual) ? offset_inicio + bytes_a_copiar : len_actual;
-    char* nuevo_contenido = malloc(longitud_nueva + 1);
+    // Calcular la dirección lógica de inicio de esta página
+    int direccion_logica_inicio_pagina = pagina->numero_pagina * tamanio_pagina;
 
-    // Copiar la parte inicial
-    for (int i = 0; i < offset_inicio && i < len_actual; i++) {
-        nuevo_contenido[i] = contenido_actual[i];
+    // Calcular el offset dentro de esta página donde comienza la escritura
+    int offset_en_pagina = direccion_base - direccion_logica_inicio_pagina;
+
+    // Determinar la longitud de los nuevos datos a escribir
+    int longitud_contenido_a_escribir = strlen(contenido);
+
+    // Calcular cuántos bytes de los nuevos datos caben y deben ser copiados en esta página
+    int bytes_a_copiar = longitud_contenido_a_escribir;
+    if (offset_en_pagina + bytes_a_copiar > tamanio_pagina) {
+        bytes_a_copiar = tamanio_pagina - offset_en_pagina;
+    }
+    
+    // Asegurarse de que el offset no sea negativo y no se copie nada si es inválido
+    if (offset_en_pagina < 0 || bytes_a_copiar < 0) {
+        bytes_a_copiar = 0;
     }
 
-    // Copiar la parte del contenido que le toca a esta página
-    for (int i = 0; i < bytes_a_copiar; i++) {
-        nuevo_contenido[offset_inicio + i] = contenido[offset_en_contenido + i];
+    // Realizar la copia de los nuevos datos a la posición correcta dentro de la página
+    if (bytes_a_copiar > 0) {
+        memcpy(contenido_nueva_pagina + offset_en_pagina, contenido, bytes_a_copiar);
     }
+    
+    // Asegurar que el buffer resultante tenga terminación nula para compatibilidad con strlen/buffer_add_string si es necesario
+    contenido_nueva_pagina[tamanio_pagina] = '\0';
 
-    // Copiar el resto si es necesario
-    for (int i = offset_inicio + bytes_a_copiar; i < longitud_nueva; i++) {
-        if (i < len_actual) {
-            nuevo_contenido[i] = contenido_actual[i];
-        } else {
-            nuevo_contenido[i] = '\0';
-        }
-    }
-
-    // Terminar con '\0'
-    nuevo_contenido[longitud_nueva] = '\0';
-
-    return nuevo_contenido;
+    return contenido_nueva_pagina;
 }
 
 void agregar_paginas_modificadas(char* file, char* tag, t_list* pags_escritas){
@@ -317,7 +307,7 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
             char* cadena_modificada = generar_cadena_modificada(pag_deserealizada, atoi(direccion_base), contenido, tamanio_pagina);
             bool frame_liberado = false;
             t_data_reeemplazo_algoritmo* data = NULL;
-            int frame = buscar_frame_libre(mem_interna, &frame_liberado, &data, socket_storage);
+            int frame = buscar_frame_libre(mem_interna, &frame_liberado, &data, socket_storage, query_id);
             t_pagina* pag = crear_pagina(mem_interna, frame, cadena_modificada, pag_deserealizada->numero_pagina);
 
             pag->bit_modificado = 1;
@@ -350,6 +340,7 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
 
             list_remove_element(pags_necesarias, list_get(pags_faltantes, i));
         }
+        list_destroy_and_destroy_elements(paginas_storage, (void*)destruir_buffer);
     }
 
     for(int j = 0; j < list_size(pags_necesarias); j++){
@@ -371,6 +362,8 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
     agregar_paginas_modificadas(file, tag, pags_para_registrar); 
 
     list_destroy(pags_necesarias); // Liberar la lista original
+    list_destroy(pags_faltantes);
+    list_destroy(pags_para_registrar);
 }
 
 char* obtener_cadena_leida(t_list* lista_paginas, int direccion_base, int tamanio){
@@ -384,7 +377,7 @@ char* obtener_cadena_leida(t_list* lista_paginas, int direccion_base, int tamani
     }
     list_sort(lista_paginas, ordenar_por_numero);
 
-    char* cadena_leida = malloc(tamanio + 1);
+    char* cadena_leida = calloc(tamanio + 1, sizeof(char));
     int bytes_restantes = tamanio;
     int offset_cadena = 0;
 
@@ -440,8 +433,8 @@ char* worker_read(char* file, char* tag, char* direccion_base, int tamanio, int 
 
             bool frame_liberado = false;
             t_data_reeemplazo_algoritmo* data = NULL;
-            int frame = buscar_frame_libre(mem_interna, &frame_liberado, &data, socket_storage);
-            t_pagina* pag = crear_pagina(mem_interna, frame, pag->contenido, pag_deserealizada->numero_pagina);
+            int frame = buscar_frame_libre(mem_interna, &frame_liberado, &data, socket_storage, query_id);
+            t_pagina* pag = crear_pagina(mem_interna, frame, pag_deserealizada->contenido, pag_deserealizada->numero_pagina);
 
             free(pag_deserealizada->contenido);
             temporal_destroy(pag_deserealizada->timestamp);
@@ -470,21 +463,20 @@ char* worker_read(char* file, char* tag, char* direccion_base, int tamanio, int 
             list_remove_element(pags_necesarias, list_get(pags_faltantes, i));
             list_add(lista_pags, pag);
         }
+        list_destroy_and_destroy_elements(paginas_storage, (void*)destruir_buffer);
     }
 
     for(int j = 0; j < list_size(pags_necesarias); j++){
         t_tabla_paginas* tabla = obtener_tabla_paginas(mem_interna, file, tag);
         t_pagina* pagina = obtener_pagina(tabla, (int)(long) list_get(pags_necesarias, j));
         list_add(lista_pags, pagina);
-
-        // Actualizar timestamp para LRU en caso de acceso a lectura
-        if (mem_interna->algoritmo_reemplazo == LRU) {
-            temporal_destroy(pagina->timestamp);
-            pagina->timestamp = temporal_create();
-        }
     }
 
     char* cadena_leida = obtener_cadena_leida(lista_pags, atoi(direccion_base), tamanio);
+
+    list_destroy(pags_necesarias);
+    list_destroy(pags_faltantes);
+    list_destroy(lista_pags);
 
     return cadena_leida;
 }
@@ -530,13 +522,10 @@ void persistir_pagina(char* file, char* tag, int pagina, int query_id, int socke
     t_tabla_paginas* tabla_pag = obtener_tabla_paginas(mem_interna, file, tag);
     t_pagina* pag = obtener_pagina(tabla_pag, pagina);
 
-    char* cadena_leida = malloc(tamanio_pagina + 1);
-
-    for (int j = 0; j < tamanio_pagina; j++){
-        cadena_leida[j] = ((char*)pag->contenido)[j];
+    if (pag == NULL) {
+        log_warning(logger, "Query %d: Se intentó hacer FLUSH de una página (%s:%s, pág %d) que ya no está en memoria. Omitiendo.", query_id, file, tag, pagina);
+        return;
     }
-
-    cadena_leida[tamanio_pagina] = '\0';
 
     enviar_query_id(socket_storage, query_id);
     enviar_op_code(socket_storage, OP_PERSISTIR_PAGINA);
@@ -544,15 +533,14 @@ void persistir_pagina(char* file, char* tag, int pagina, int query_id, int socke
     t_buffer* buffer = crear_buffer();
     buffer_add_string(buffer, file);
     buffer_add_string(buffer, tag);
-    buffer_add_uint32(buffer, pagina);
-    buffer_add_string(buffer, cadena_leida);
+    buffer_add_uint32(buffer, (uint32_t)pagina);
+    buffer_add_bytes(buffer, pag->contenido, tamanio_pagina);
 
     enviar_buffer(socket_storage, buffer);
 
     pag->bit_modificado = 0;
 
     destruir_buffer(buffer);
-    free(cadena_leida);
 
     t_op_code op = recibir_op_code(socket_storage);
     if( op == OP_STORAGE_ERROR ){
@@ -715,11 +703,6 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
                 break;
             }
 
-            log_debug(logger, "Query <%i>: Preparando WRITE. File: <%s>, Tag: <%s>, Direccion: <%s>, Contenido: <%s>", query_id, file, tag, direccion_base, contenido);
-
-            // Retardo configurado
-            usleep(config->retardo_memoria * 1000);
-
             worker_write(file, tag, direccion_base, contenido, query_id, socket_storage, socket_master);
 
             log_debug(logger, "Terminando worker_write");
@@ -747,9 +730,6 @@ void ejecutar_instruccion(t_query_instruccion* query_instruccion, int query_id, 
             char* direccion_base = list_get(query_instruccion->parametros, 1);
             char* tamanio_str = list_get(query_instruccion->parametros, 2);
             int tamanio = atoi(tamanio_str);
-
-            // Retardo configurado
-            usleep(config->retardo_memoria * 1000);
 
             char* datos_leidos = worker_read(file, tag, direccion_base, tamanio, query_id, socket_storage, socket_master);
 
