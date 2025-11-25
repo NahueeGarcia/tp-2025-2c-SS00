@@ -258,28 +258,47 @@ char* generar_cadena_modificada(t_pagina* pagina, int direccion_base, char* cont
     return contenido_nueva_pagina;
 }
 
-void agregar_paginas_modificadas(char* file, char* tag, t_list* pags_escritas){
-    // Se crea una estructura para la lista global de páginas modificadas
-    t_paginas_modificadas* modificadas_global = malloc(sizeof(t_paginas_modificadas));
-    if(modificadas_global == NULL) {
-        perror("malloc");
-        exit(EXIT_FAILURE);
+void agregar_a_lista_modificadas(t_list* lista_modificadas, char* file, char* tag, t_list* pags_escritas) {
+    // Buscar si ya existe una entrada para este file:tag
+    t_paginas_modificadas* entrada_existente = NULL;
+    for (int i = 0; i < list_size(lista_modificadas); i++) {
+        t_paginas_modificadas* item = list_get(lista_modificadas, i);
+        if (strcmp(item->file, file) == 0 && strcmp(item->tag, tag) == 0) {
+            entrada_existente = item;
+            break;
+        }
     }
-    modificadas_global->file = strdup(file);
-    modificadas_global->tag = strdup(tag);
-    modificadas_global->paginas_modificadas = list_duplicate(pags_escritas);
-    list_add(paginas_modificadas, modificadas_global);
 
-    // Se crea una copia para la lista específica de la query actual, para evitar doble frees y punteros corruptos
-    t_paginas_modificadas* modificadas_query = malloc(sizeof(t_paginas_modificadas));
-    if(modificadas_query == NULL) {
-        perror("malloc");
-        exit(EXIT_FAILURE);
+    if (entrada_existente) {
+        // La entrada ya existe, agregar las páginas nuevas sin duplicar
+        for (int i = 0; i < list_size(pags_escritas); i++) {
+            void* pagina_a_agregar = list_get(pags_escritas, i);
+            
+            bool es_la_pagina(void* p) {
+                return p == pagina_a_agregar;
+            }
+
+            if (!list_any_satisfy(entrada_existente->paginas_modificadas, es_la_pagina)) {
+                list_add(entrada_existente->paginas_modificadas, pagina_a_agregar);
+            }
+        }
+    } else {
+        // La entrada no existe, crear una nueva
+        t_paginas_modificadas* nueva_entrada = malloc(sizeof(t_paginas_modificadas));
+        if(nueva_entrada == NULL) {
+            perror("malloc");
+            exit(EXIT_FAILURE);
+        }
+        nueva_entrada->file = strdup(file);
+        nueva_entrada->tag = strdup(tag);
+        nueva_entrada->paginas_modificadas = list_duplicate(pags_escritas);
+        list_add(lista_modificadas, nueva_entrada);
     }
-    modificadas_query->file = strdup(file);
-    modificadas_query->tag = strdup(tag);
-    modificadas_query->paginas_modificadas = list_duplicate(pags_escritas);
-    list_add(paginas_modificadas_por_query, modificadas_query);
+}
+
+void agregar_paginas_modificadas(char* file, char* tag, t_list* pags_escritas){
+    agregar_a_lista_modificadas(paginas_modificadas, file, tag, pags_escritas);
+    agregar_a_lista_modificadas(paginas_modificadas_por_query, file, tag, pags_escritas);
 }
 
 void worker_write(char* file, char* tag, char* direccion_base, char* contenido, int query_id, int socket_storage, int socket_master){
@@ -322,6 +341,7 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
                 // Log Obligatorio
                 log_info(logger, "## Query <%i>: Se reemplaza la página <%s:%s>/<%i> por la <%s:%s>/<%i>", query_id, data->file, data->tag, data->numero_pagina, file, tag, pag->numero_pagina);
 
+                remover_pagina_modificada_al_desalojar(data->file, data->tag, data->numero_pagina);
                 if(data) free(data);
             }               
             else{
@@ -411,6 +431,7 @@ char* worker_read(char* file, char* tag, char* direccion_base, int tamanio, int 
                 if(frame_liberado){
                      log_info(logger, "Query <%i>: Se libera el Marco: <%i> perteneciente al - File: <%s> - Tag: <%s>", query_id, frame, data->file, data->tag);
                      log_info(logger, "## Query <%i>: Se reemplaza la página <%s:%s>/<%i> por la <%s:%s>/<%i>", query_id, data->file, data->tag, data->numero_pagina, file, tag, pagina->numero_pagina);
+                     remover_pagina_modificada_al_desalojar(data->file, data->tag, data->numero_pagina);
                      if(data) free(data);
                 } else {
                      log_info(logger, "Query <%i>: Se asigna el Marco: <%i> a la Página: <%i> perteneciente al - File: <%s> - Tag: <%s>", query_id, frame, pagina->numero_pagina, file, tag);
@@ -516,6 +537,39 @@ void persistir_pagina(char* file, char* tag, int pagina, int query_id, int socke
     }
 }
 
+void remover_pagina_modificada_al_desalojar(char* nombre_archivo, char* etiqueta, int numero_pagina_a_remover) {
+    t_paginas_modificadas* elemento_encontrado = NULL;
+    int indice_lista_global = -1;
+
+    for (int i = 0; i < list_size(paginas_modificadas); i++) {
+        t_paginas_modificadas* item_actual = (t_paginas_modificadas*)list_get(paginas_modificadas, i);
+        if (strcmp(item_actual->file, nombre_archivo) == 0 && strcmp(item_actual->tag, etiqueta) == 0) {
+            elemento_encontrado = item_actual;
+            indice_lista_global = i;
+            break;
+        }
+    }
+
+    if (elemento_encontrado) {
+        int indice_pagina_en_lista = -1;
+        for (int j = 0; j < list_size(elemento_encontrado->paginas_modificadas); j++) {
+            int pagina_actual = (int)(long)list_get(elemento_encontrado->paginas_modificadas, j);
+            if (pagina_actual == numero_pagina_a_remover) {
+                indice_pagina_en_lista = j;
+                break;
+            }
+        }
+
+        if (indice_pagina_en_lista != -1) {
+            list_remove(elemento_encontrado->paginas_modificadas, indice_pagina_en_lista);
+        }
+
+        if (list_is_empty(elemento_encontrado->paginas_modificadas)) {
+            list_remove_and_destroy_element(paginas_modificadas, indice_lista_global, destruir_paginas_modificadas);
+        }
+    }
+}
+
 void worker_flush(char* file, char* tag, int query_id, int socket_storage, int socket_master){
     // Iteramos la lista en reversa porque vamos a eliminar elementos
     for( int i = list_size(paginas_modificadas) - 1; i >= 0; i-- ){
@@ -531,7 +585,7 @@ void worker_flush(char* file, char* tag, int query_id, int socket_storage, int s
             }
 
             // Eliminamos y destruimos el elemento de la lista global una vez que ha sido flusheado
-            list_remove_and_destroy_element(paginas_modificadas, i, (void*)destruir_paginas_modificadas);
+            list_remove_and_destroy_element(paginas_modificadas, i, destruir_paginas_modificadas);
         }
     }
 }

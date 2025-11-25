@@ -99,4 +99,6 @@ t_pagina* deserealizar_pagina(t_buffer* paquete_pagina);
 
 void desalojar_query_storage(int socket, int query_id);
 
+void remover_pagina_modificada_al_desalojar(char* file, char* tag, int numero_pagina);
+
 #endif

@@ -22,7 +22,7 @@ int crear_directorios_base(const char* punto_montaje, t_log* logger) {
 int crear_superblock(const char* path, t_log* logger) {
     FILE* f = fopen(path, "w");
     if (!f) { log_error(logger, "fopen superblock: %s", strerror(errno)); return -1; }
-    fprintf(f, "FS_SIZE=4096\nBLOCK_SIZE=128\n");    // Valores con los que se crea el superblock
+    fprintf(f, "FS_SIZE=65536\nBLOCK_SIZE=16\n");    // Valores con los que se crea el superblock
     fclose(f);
     log_debug(logger, "Creado %s", path);
     return 0;
