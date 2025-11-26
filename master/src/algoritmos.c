@@ -76,18 +76,33 @@ void* planificador_prioridades(void* _) {
         // 2. Si no hay libres, buscar uno para desalojar
         if (!trabajador_asignado) {
             pthread_mutex_lock(&mutex_trabajadores);
-            Trabajador* candidato_desalojo = NULL;
+
+            // Antes de buscar un candidato, ver si ya hay un desalojo en curso.
+            // Si es así, esperamos a que ese desalojo termine y libere un worker.
+            bool desalojo_en_curso = false;
             for (int i = 0; i < list_size(lista_trabajadores); i++) {
                 Trabajador* w = list_get(lista_trabajadores, i);
-                if (w->ejecutando && !w->desalojando && w->ejecutando->prioridad > proxima_consulta->prioridad) {
-                    if (!candidato_desalojo || w->ejecutando->prioridad > candidato_desalojo->ejecutando->prioridad) {
-                        candidato_desalojo = w;
-                    }
+                if (w->desalojando) {
+                    desalojo_en_curso = true;
+                    break;
                 }
             }
-            if (candidato_desalojo) {
-                trabajador_asignado = candidato_desalojo;
-                necesita_desalojo = true;
+
+            if (!desalojo_en_curso) {
+                // Seleccionamos al de MENOR prioridad (mayor número) para desalojar
+                Trabajador* candidato_desalojo = NULL;
+                for (int i = 0; i < list_size(lista_trabajadores); i++) {
+                    Trabajador* w = list_get(lista_trabajadores, i);
+                    if (w->ejecutando && !w->desalojando && w->ejecutando->prioridad > proxima_consulta->prioridad) {
+                        if (!candidato_desalojo || w->ejecutando->prioridad > candidato_desalojo->ejecutando->prioridad) {
+                            candidato_desalojo = w;
+                        }
+                    }
+                }
+                if (candidato_desalojo) {
+                    trabajador_asignado = candidato_desalojo;
+                    necesita_desalojo = true;
+                }
             }
             pthread_mutex_unlock(&mutex_trabajadores);
         }

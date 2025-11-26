@@ -3,22 +3,18 @@
 #include "../include/algoritmos.h"
 
 int recv_all(int fd, void* buf, size_t len) {
-    printf("## recv_all: intentando recibir %zu bytes en socket %d\n", len, fd);
     fflush(stdout);
     size_t got = 0; 
     ssize_t n;
     while (got < len) {
         n = recv(fd, (char*)buf + got, len - got, 0);
-        printf("## recv_all: recv() en socket %d devolvió %zd\n", fd, n);
         fflush(stdout);
         if (n <= 0) {
-            printf("## recv_all: recv() en socket %d falló o conexión cerrada. Saliendo.\n", fd);
             fflush(stdout);
             return -1;
         }
         got += (size_t)n;
     }
-    printf("## recv_all: socket %d recibido exitosamente %zu bytes.\n", fd, len);
     fflush(stdout);
     return 0;
 }
@@ -108,7 +104,6 @@ void* atender_cliente(void* argumento){
         close(socket_cliente);
         return NULL;
     }
-    printf("## atender_cliente: socket %d recibió op_code %d\n", socket_cliente, op_code);
     fflush(stdout);
 
     //HANDSHAKE WORKER 
