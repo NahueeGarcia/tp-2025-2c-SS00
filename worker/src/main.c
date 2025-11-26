@@ -21,8 +21,6 @@ int desalojo_query = 0;
 
 t_list* paginas_modificadas = NULL;
 
-t_list* paginas_en_memoria = NULL;
-
 t_list* paginas_modificadas_por_query = NULL;
 
 int main(int argc, char* argv[]) {
@@ -44,7 +42,6 @@ int main(int argc, char* argv[]) {
 
     queries = list_create();
     paginas_modificadas = list_create();
-    paginas_en_memoria = list_create();
     paginas_modificadas_por_query = list_create();
 
     // Conexión al Storage y handshake para obtener tamaño de página

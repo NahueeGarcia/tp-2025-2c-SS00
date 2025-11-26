@@ -12,7 +12,6 @@
 extern int tamanio_pagina;
 extern config_worker* config;
 extern t_log* logger;
-extern t_list* paginas_en_memoria;
 
 typedef enum{
     LRU,
@@ -43,6 +42,7 @@ typedef struct
     void* memoria_real;                         // malloc de tamaño tamanio_memoria
     int cantidad_frames;                        // tamanio_memoria / tamanio_pagina
     bool* frames_libres;                        // array de flags: true = ocupado, false = libre
+    t_pagina** paginas_por_frame;               // Array de punteros a t_pagina, indexado por frame
 } t_mem_interna;
 
 extern t_mem_interna* mem_interna;

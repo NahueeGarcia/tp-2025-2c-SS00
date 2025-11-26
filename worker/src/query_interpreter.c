@@ -571,20 +571,23 @@ void remover_pagina_modificada_al_desalojar(char* nombre_archivo, char* etiqueta
 }
 
 void worker_flush(char* file, char* tag, int query_id, int socket_storage, int socket_master){
-    // Iteramos la lista en reversa porque vamos a eliminar elementos
+    t_tabla_paginas* tabla = obtener_tabla_paginas(mem_interna, file, tag);
+    
+    // Primero, persistimos las páginas que están en memoria y están modificadas
+    if (tabla != NULL) {
+        for (int i = 0; i < list_size(tabla->paginas); i++) {
+            t_pagina* pag = list_get(tabla->paginas, i);
+            if (pag != NULL && pag->bit_modificado) {
+                persistir_pagina(file, tag, pag->numero_pagina, query_id, socket_storage, socket_master);
+            }
+        }
+    }
+
+    // Ahora que lo que estaba en memoria ya se persistió, 
+    // limpiamos la lista de seguimiento para evitar re-intentos y warnings futuros.
     for( int i = list_size(paginas_modificadas) - 1; i >= 0; i-- ){
         t_paginas_modificadas* pags_modificadas_item = list_get(paginas_modificadas, i);
-        
-        // Comprobamos si el elemento de la lista coincide con el file y tag que queremos flushear
         if (strcmp(pags_modificadas_item->file, file) == 0 && strcmp(pags_modificadas_item->tag, tag) == 0) {
-            
-            // Persistimos cada página en la lista de páginas modificadas de este elemento
-            for( int j = 0; j < list_size(pags_modificadas_item->paginas_modificadas); j++){
-                int pagina = (int) (long) list_get(pags_modificadas_item->paginas_modificadas, j);
-                persistir_pagina(pags_modificadas_item->file, pags_modificadas_item->tag, pagina, query_id, socket_storage, socket_master);
-            }
-
-            // Eliminamos y destruimos el elemento de la lista global una vez que ha sido flusheado
             list_remove_and_destroy_element(paginas_modificadas, i, destruir_paginas_modificadas);
         }
     }
@@ -883,7 +886,6 @@ t_pagina* deserealizar_pagina(t_buffer* paquete_pagina){
         return NULL;
     }
      
-    // Asumimos que el buffer contiene: [numero_pagina (uint32)] [contenido (string)]
     uint32_t numero_pagina = buffer_read_uint32(paquete_pagina);
     char* contenido = buffer_read_string(paquete_pagina);
     
@@ -895,8 +897,8 @@ t_pagina* deserealizar_pagina(t_buffer* paquete_pagina){
     
     pag->numero_pagina = numero_pagina;
     pag->contenido = contenido;
-    
-    pag->frame = -1; // Aún no asignado a un frame
+     // Todavia no es asignado a un frame
+    pag->frame = -1;
     pag->bit_uso = 1; 
     pag->bit_modificado = 0;
     pag->timestamp = temporal_create();
