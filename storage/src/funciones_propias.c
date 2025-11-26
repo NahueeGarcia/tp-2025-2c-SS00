@@ -205,6 +205,15 @@ int storage_create(char* file, char* tag, uint32_t tamanio) {
     char dir_path[PATH_MAX];
     snprintf(dir_path, sizeof(dir_path), "%s/files/%s/%s", config->punto_montaje, file, tag);
     
+    // -- Check for existence --
+    struct stat st = {0};
+    if (stat(dir_path, &st) == 0) {
+        // Directory/file already exists
+        log_error(logger, "storage_create: Ya existe el archivo/tag %s:%s", file, tag);
+        return EEXIST; // Return EEXIST (File exists)
+    }
+    // -- End check --
+
     if (ensure_dirs_recursive(dir_path, 0777) == -1) {
         log_error(logger, "storage_create: No se pudo crear el directorio %s: %s", dir_path, strerror(errno));
         return -1;
@@ -215,6 +224,8 @@ int storage_create(char* file, char* tag, uint32_t tamanio) {
 
     if (metadata_save(file, tag, &meta) != 0) {
         log_error(logger, "storage_create: Error al guardar metadata para %s:%s", file, tag);
+        // Deberíamos borrar el directorio que acabamos de crear si falla.
+        rmdir(dir_path);
         return -1;
     }
     log_info(logger, "storage_create: Creado %s:%s con tamaño 0", file, tag);
@@ -267,6 +278,15 @@ int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
 }
 
 int storage_tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino) {
+    char dir_path_destino[PATH_MAX];
+    snprintf(dir_path_destino, sizeof(dir_path_destino), "%s/files/%s/%s", config->punto_montaje, file_destino, tag_destino);
+    
+    struct stat st = {0};
+    if (stat(dir_path_destino, &st) == 0) {
+        log_error(logger, "storage_tag: Ya existe el tag destino %s:%s", file_destino, tag_destino);
+        return EEXIST;
+    }
+
     metadata_t* meta_origen = metadata_load(file_origen, tag_origen);
     if (!meta_origen) {
         log_error(logger, "storage_tag: No se encontró el tag origen %s:%s", file_origen, tag_origen);
@@ -274,7 +294,6 @@ int storage_tag(char* file_origen, char* tag_origen, char* file_destino, char* t
     }
 
     // Crear directorio destino
-    char dir_path_destino[PATH_MAX];
     snprintf(dir_path_destino, sizeof(dir_path_destino), "%s/files/%s/%s/logical_blocks", config->punto_montaje, file_destino, tag_destino);
     if (ensure_dirs_recursive(dir_path_destino, 0777) == -1) {
         log_error(logger, "storage_tag: No se pudo crear el directorio destino %s", dir_path_destino);
