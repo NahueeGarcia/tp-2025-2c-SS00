@@ -35,6 +35,13 @@ void* planificador_fifo(void* _) {
             Trabajador* worker_libre = queue_pop(cola_workers_libres);
             pthread_mutex_unlock(&mutex_workers_libres);
 
+            // Antes de asignar, limpiar la consulta anterior que el worker pudiera tener.
+            if (worker_libre->ejecutando != NULL) {
+                log_debug(logger, "Planificador: Limpiando consulta anterior (ID %d) del Worker %d.", worker_libre->ejecutando->id, worker_libre->worker_id);
+                free(worker_libre->ejecutando);
+                worker_libre->ejecutando = NULL;
+            }
+
             // Tomar una consulta
             pthread_mutex_lock(&mutex_cola);
             Consulta* consulta = queue_pop(cola_consultas);

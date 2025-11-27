@@ -70,25 +70,22 @@ void cancelar_queries_por_qc_socket(int socket_qc) {
 
     // buscar en exec (algun worker)
     pthread_mutex_lock(&mutex_trabajadores);
-    Trabajador* victima = NULL;
     for (int i = 0; i < list_size(lista_trabajadores); i++) {
         Trabajador* w = list_get(lista_trabajadores, i);
+        pthread_mutex_lock(&w->mutex);
         if (w->ejecutando && w->ejecutando->socket_qc == socket_qc) {
-            victima = w;
-            break;
+            // Solo desalojar si la query no está ya en estado final (EXIT)
+            if (w->ejecutando->estado != EXIT) {
+                // Se encontró la víctima. Se la marca para cancelar y se le envía la señal.
+                marcar_cancelada(w->ejecutando->id);
+                enviar_op_code(w->socket, OP_DESALOJAR);
+                log_info(logger, "## Se desaloja la Query %d (prioridad %d) del Worker %d - Motivo: DESCONEXION",
+                         w->ejecutando->id, w->ejecutando->prioridad, w->worker_id);
+            }
+            pthread_mutex_unlock(&w->mutex);
+            break; // Se encontró y se manejó, no es necesario seguir buscando.
         }
-    }
-
-    if(victima){
-        pthread_mutex_lock(&victima->mutex);
-        //pedir desalojo y marcal cancelada para no encolar cuando llegue op_desalojo_ok
-        marcar_cancelada(victima->ejecutando->id);
-        int op = OP_DESALOJAR;
-        //enviar_op_code();
-        enviar_op_code(victima->socket, op); 
-        log_info(logger, "## Se desaloja la Query %d (prioridad %d) del Worker %d - Motivo: DESCONEXION",
-                 victima->ejecutando->id, victima->ejecutando->prioridad, victima->worker_id);
-        pthread_mutex_unlock(&victima->mutex);
+        pthread_mutex_unlock(&w->mutex); // Desbloquear si no es la víctima, para continuar.
     }
     pthread_mutex_unlock(&mutex_trabajadores);
 }
@@ -375,16 +372,28 @@ void* worker_listener(void* arg){
             destruir_buffer(buffer);
             free(datos);
         }
-        else if( op_code == OP_DESALOJAR){
+        else if (op_code == OP_STORAGE_ERROR) {
             t_buffer* buffer = recibir_buffer(w->socket);
             char* motivo = buffer_read_string(buffer);
-            enviar_op_code(w->ejecutando->socket_qc, OP_QC_FIN_ERROR);
+            
+            pthread_mutex_lock(&w->mutex);
+            if (w->ejecutando) {
+                log_debug(logger, "## Error en Query %d (Worker %d): %s. Notificando a QC y marcando para limpieza.", w->ejecutando->id, w->worker_id, motivo);
+                
+                // Notificar al QC del error
+                enviar_op_code(w->ejecutando->socket_qc, OP_QC_FIN_ERROR);
+                t_buffer* respuesta = crear_buffer();
+                buffer_add_string(respuesta, motivo);
+                enviar_buffer(w->ejecutando->socket_qc, respuesta);
+                destruir_buffer(respuesta);
+                
+                // Marcar como finalizada. El planificador la liberará.
+                w->ejecutando->estado = EXIT;
+            } else {
+                log_warning(logger, "Worker %d envió OP_STORAGE_ERROR ('%s') pero no tenía query asignada.", w->worker_id, motivo);
+            }
+            pthread_mutex_unlock(&w->mutex);
 
-            t_buffer* respuesta = crear_buffer();
-            buffer_add_string(respuesta, motivo);
-            enviar_buffer(w->ejecutando->socket_qc, respuesta);
-
-            destruir_buffer(respuesta);
             destruir_buffer(buffer);
             free(motivo);
         }
@@ -401,8 +410,7 @@ void* worker_listener(void* arg){
 
                 w->ejecutando->estado = EXIT;
                 qc_notificar_fin_ok(w->ejecutando);
-                free(w->ejecutando);
-                w->ejecutando = NULL;
+                // NO SE LIBERA LA CONSULTA AQUÍ. Se liberará de forma centralizada.
 
             } else {
                 log_warning(logger, "Worker %d envió FIN_OK para Query %d que no coincide con la actual.", w->worker_id, id);

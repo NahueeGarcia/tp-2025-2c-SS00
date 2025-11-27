@@ -908,7 +908,7 @@ t_pagina* deserealizar_pagina(t_buffer* paquete_pagina){
 
 void desalojar_query_storage(int socket, int query_id){
     desalojo_query = 2;
-    enviar_op_code(socket, OP_DESALOJAR);
+    enviar_op_code(socket, OP_STORAGE_ERROR);
 
     t_buffer* buffer = crear_buffer();
     buffer_add_string(buffer, "ERROR EN STORAGE");
