@@ -173,26 +173,151 @@ int forzar_hardlink_logico(const char* punto_montaje, t_log* logger) {
 
 // --- Función principal --- //
 
+
+
+int eliminar_directorio_recursivo(const char* path, t_log* logger) {
+
+    DIR* d = opendir(path);
+
+    size_t path_len = strlen(path);
+
+    int r = -1;
+
+
+
+    if (d) {
+
+        struct dirent* p;
+
+        r = 0;
+
+        while (!r && (p = readdir(d))) {
+
+            int r2 = -1;
+
+            char* buf;
+
+            size_t len;
+
+
+
+            if (!strcmp(p->d_name, ".") || !strcmp(p->d_name, "..")) {
+
+                continue;
+
+            }
+
+
+
+            len = path_len + strlen(p->d_name) + 2;
+
+            buf = malloc(len);
+
+
+
+            if (buf) {
+
+                struct stat statbuf;
+
+                snprintf(buf, len, "%s/%s", path, p->d_name);
+
+                if (!stat(buf, &statbuf)) {
+
+                    if (S_ISDIR(statbuf.st_mode)) {
+
+                        r2 = eliminar_directorio_recursivo(buf, logger);
+
+                    } else {
+
+                        r2 = unlink(buf);
+
+                    }
+
+                }
+
+                free(buf);
+
+            }
+
+            r = r2;
+
+        }
+
+        closedir(d);
+
+    }
+
+
+
+    if (!r) {
+
+        r = rmdir(path);
+
+    }
+
+
+
+    return r;
+
+}
+
+
+
 void inicializar_estructura(char* punto_montaje, t_log* logger) {
-    log_debug(logger, "INICIANDO ESTRUCTURA en %s", punto_montaje);
+
+    log_debug(logger, "INICIANDO ESTRUCTURA en %s (FRESH START)", punto_montaje);
+
+    // Eliminar estructura existente
+
+    struct stat st = {0};
+
+    if (stat(punto_montaje, &st) == 0 && S_ISDIR(st.st_mode)) {
+
+        log_debug(logger, "Eliminando estructura anterior en %s...", punto_montaje);
+
+        if (eliminar_directorio_recursivo(punto_montaje, logger) == 0) {
+
+            log_debug(logger, "Estructura anterior eliminada con éxito.");
+
+        } else {
+
+            log_error(logger, "No se pudo eliminar completamente la estructura anterior en %s. Es posible que queden archivos residuales.", punto_montaje);
+
+            // No es un error fatal, intentamos continuar.
+        }
+
+    }
 
     char superblock_path[PATH_MAX], bitmap_path[PATH_MAX], bhi_path[PATH_MAX], blocks_dir[PATH_MAX];
+
     snprintf(superblock_path, sizeof(superblock_path), "%s/superblock.config", punto_montaje);
+
     snprintf(bitmap_path, sizeof(bitmap_path), "%s/bitmap.bin", punto_montaje);
+
     snprintf(bhi_path, sizeof(bhi_path), "%s/blocks_hash_index.config", punto_montaje);
+
     snprintf(blocks_dir, sizeof(blocks_dir), "%s/physical_blocks", punto_montaje);
 
     if (crear_directorios_base(punto_montaje, logger) < 0) { log_error(logger, "Inicializacion: Fallo crear_directorios_base"); return; }
+
     if (crear_superblock(superblock_path, logger) < 0) { log_error(logger, "Inicializacion: Fallo crear_superblock"); return; }
+
     if (crear_bitmap(bitmap_path, logger) < 0) { log_error(logger, "Inicializacion: Fallo crear_bitmap"); return; }
+
     if (crear_blocks_hash_index(bhi_path, logger) < 0) { log_error(logger, "Inicializacion: Fallo crear_blocks_hash_index"); return; }
+
     if (crear_block0_y_metadata_inicial(punto_montaje, logger) < 0) { log_error(logger, "Inicializacion: Fallo crear_block0_y_metadata_inicial"); return; }
 
     int block_size = 0, blocks_qty = 0;
+
     if (leer_superblock_y_recrear_bitmap(superblock_path, bitmap_path, logger, &block_size, &blocks_qty) < 0) { log_error(logger, "Inicializacion: Fallo leer_superblock_y_recrear_bitmap"); return; }
+
     if (crear_bloques_fisicos(blocks_dir, blocks_qty, block_size, logger) < 0) { log_error(logger, "Inicializacion: Fallo crear_bloques_fisicos"); return; }
+
     if (rellenar_block0_y_actualizar_metadata(punto_montaje, block_size, logger) < 0) { log_error(logger, "Inicializacion: Fallo rellenar_block0_y_actualizar_metadata"); return; }
+
     if (forzar_hardlink_logico(punto_montaje, logger) < 0) { log_error(logger, "Inicializacion: Fallo forzar_hardlink_logico"); return; }
 
-    log_debug(logger, "ESTRUCTURA CREADA correctamente en %s", punto_montaje);
+    log_info(logger, "ESTRUCTURA CREADA correctamente en %s", punto_montaje);
+
 }

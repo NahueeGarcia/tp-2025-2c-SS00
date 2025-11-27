@@ -10,6 +10,7 @@
 #include <sys/stat.h>   // mkdir, lstat, struct stat, S_ISLNK
 #include <fcntl.h>      // open, O_CREAT, O_TRUNC, O_WRONLY
 #include <stdint.h>     // uint8_t, uint32_t
+#include <dirent.h>     // opendir, readdir, closedir
 #include <commons/log.h>    // t_log, log_info, log_error, log_warning
 #include <commons/config.h> // t_config, config_create, config_get_int_value, config_destroy
 
@@ -17,5 +18,6 @@
 
 
 void inicializar_estructura(char* punto_montaje, t_log* logger);
+int eliminar_directorio_recursivo(const char* path, t_log* logger);
 
 #endif
