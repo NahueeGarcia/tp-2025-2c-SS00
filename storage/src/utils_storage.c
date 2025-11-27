@@ -52,7 +52,7 @@ char* block_file_path(uint32_t block_num) {
     // 32 es suficiente para la ruta + "/block_" + número de 10 dígitos + ".bin" + '\0'
     size_t len = strlen(blocks) + 32; 
     char* r = malloc(len);
-    snprintf(r, len, "%s/block_%u.bin", blocks, block_num);
+    snprintf(r, len, "%s/block%04u.dat", blocks, block_num);
     free(blocks); // Libera 'blocks'
     return r;
 }

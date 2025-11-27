@@ -3,9 +3,9 @@
 // Devuelve la ruta al archivo de metadata de un file:tag. Formato: <punto_montaje>/Files/<file>/<tag>/metadata
 char* metadata_path(char* file, char* tag) {
     char* dir = filetag_dir_path(file, tag);
-    size_t len = strlen(dir) + strlen("/metadata") + 2;
+    size_t len = strlen(dir) + strlen("/metadata.config") + 2;
     char* r = malloc(len);
-    snprintf(r, len, "%s/metadata", dir);
+    snprintf(r, len, "%s/metadata.config", dir);
     free(dir); // Libera 'dir' que fue alocado por filetag_dir_path
     return r;
 }
@@ -29,6 +29,7 @@ void metadata_free(metadata_t* m) {
 // Cargar metadata desde disco
 metadata_t* metadata_load(char* file, char* tag) {
     char* mpath = metadata_path(file, tag);
+    log_debug(logger, "metadata_load: Intentando abrir metadata en: %s", mpath);
     FILE* f = fopen(mpath, "r");
     free(mpath);
     if (!f) return NULL;

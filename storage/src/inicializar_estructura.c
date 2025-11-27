@@ -174,7 +174,7 @@ int forzar_hardlink_logico(const char* punto_montaje, t_log* logger) {
 // --- Función principal --- //
 
 void inicializar_estructura(char* punto_montaje, t_log* logger) {
-    log_debug(logger, "Inicializando Storage en %s", punto_montaje);
+    log_debug(logger, "INICIANDO ESTRUCTURA en %s", punto_montaje);
 
     char superblock_path[PATH_MAX], bitmap_path[PATH_MAX], bhi_path[PATH_MAX], blocks_dir[PATH_MAX];
     snprintf(superblock_path, sizeof(superblock_path), "%s/superblock.config", punto_montaje);
@@ -182,17 +182,17 @@ void inicializar_estructura(char* punto_montaje, t_log* logger) {
     snprintf(bhi_path, sizeof(bhi_path), "%s/blocks_hash_index.config", punto_montaje);
     snprintf(blocks_dir, sizeof(blocks_dir), "%s/physical_blocks", punto_montaje);
 
-    if (crear_directorios_base(punto_montaje, logger) < 0) return;
-    if (crear_superblock(superblock_path, logger) < 0) return;
-    if (crear_bitmap(bitmap_path, logger) < 0) return;
-    if (crear_blocks_hash_index(bhi_path, logger) < 0) return;
-    if (crear_block0_y_metadata_inicial(punto_montaje, logger) < 0) return;
+    if (crear_directorios_base(punto_montaje, logger) < 0) { log_error(logger, "Inicializacion: Fallo crear_directorios_base"); return; }
+    if (crear_superblock(superblock_path, logger) < 0) { log_error(logger, "Inicializacion: Fallo crear_superblock"); return; }
+    if (crear_bitmap(bitmap_path, logger) < 0) { log_error(logger, "Inicializacion: Fallo crear_bitmap"); return; }
+    if (crear_blocks_hash_index(bhi_path, logger) < 0) { log_error(logger, "Inicializacion: Fallo crear_blocks_hash_index"); return; }
+    if (crear_block0_y_metadata_inicial(punto_montaje, logger) < 0) { log_error(logger, "Inicializacion: Fallo crear_block0_y_metadata_inicial"); return; }
 
     int block_size = 0, blocks_qty = 0;
-    if (leer_superblock_y_recrear_bitmap(superblock_path, bitmap_path, logger, &block_size, &blocks_qty) < 0) return;
-    if (crear_bloques_fisicos(blocks_dir, blocks_qty, block_size, logger) < 0) return;   // <---- Aca esta el error
-    if (rellenar_block0_y_actualizar_metadata(punto_montaje, block_size, logger) < 0) return;
-    if (forzar_hardlink_logico(punto_montaje, logger) < 0) return;
+    if (leer_superblock_y_recrear_bitmap(superblock_path, bitmap_path, logger, &block_size, &blocks_qty) < 0) { log_error(logger, "Inicializacion: Fallo leer_superblock_y_recrear_bitmap"); return; }
+    if (crear_bloques_fisicos(blocks_dir, blocks_qty, block_size, logger) < 0) { log_error(logger, "Inicializacion: Fallo crear_bloques_fisicos"); return; }
+    if (rellenar_block0_y_actualizar_metadata(punto_montaje, block_size, logger) < 0) { log_error(logger, "Inicializacion: Fallo rellenar_block0_y_actualizar_metadata"); return; }
+    if (forzar_hardlink_logico(punto_montaje, logger) < 0) { log_error(logger, "Inicializacion: Fallo forzar_hardlink_logico"); return; }
 
-    log_debug(logger, "Estructura creada correctamente");
+    log_debug(logger, "ESTRUCTURA CREADA correctamente en %s", punto_montaje);
 }

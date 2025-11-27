@@ -202,32 +202,37 @@ static void eliminar_hash_de_indice(const char* hash_a_eliminar) {
 // --- Operaciones Principales ---
 
 int storage_create(char* file, char* tag, uint32_t tamanio) {
-    char dir_path[PATH_MAX];
-    snprintf(dir_path, sizeof(dir_path), "%s/files/%s/%s", config->punto_montaje, file, tag);
+    char* dir_path = filetag_dir_path(file, tag);
     
     // -- Check for existence --
     struct stat st = {0};
+    log_debug(logger, "storage_create: Verificando existencia de ruta: %s", dir_path);
     if (stat(dir_path, &st) == 0) {
-        // Directory/file already exists
         log_error(logger, "storage_create: Ya existe el archivo/tag %s:%s", file, tag);
-        return EEXIST; // Return EEXIST (File exists)
+        free(dir_path);
+        return EEXIST; // El archivo ya existe, retornar error.
     }
-    // -- End check --
 
+    // Si no existe, proceder con la creación.
     if (ensure_dirs_recursive(dir_path, 0777) == -1) {
         log_error(logger, "storage_create: No se pudo crear el directorio %s: %s", dir_path, strerror(errno));
+        free(dir_path);
         return -1;
     }
 
-    // Según PDF, CREATE es siempre con tamaño 0.
-    metadata_t meta = { .size_bytes = 0, .state = STATE_WIP, .bloques = NULL, .bloques_count = 0, .block_hashes = NULL, .is_deletable = true };
+    // Liberar dir_path que ya no se necesita
+    free(dir_path);
 
+    // Crear y guardar la metadata inicial.
+    metadata_t meta = { .size_bytes = 0, .state = STATE_WIP, .bloques = NULL, .bloques_count = 0, .block_hashes = NULL, .is_deletable = true };
     if (metadata_save(file, tag, &meta) != 0) {
         log_error(logger, "storage_create: Error al guardar metadata para %s:%s", file, tag);
-        // Deberíamos borrar el directorio que acabamos de crear si falla.
-        rmdir(dir_path);
+        char* path_a_borrar = filetag_dir_path(file, tag);
+        rmdir(path_a_borrar); // Limpiar el directorio creado si falla el guardado de metadata.
+        free(path_a_borrar);
         return -1;
     }
+
     log_info(logger, "storage_create: Creado %s:%s con tamaño 0", file, tag);
     return 0;
 }
@@ -535,6 +540,7 @@ int storage_delete_tag(char* file, char* tag) {
     remove(path);
     
     snprintf(path, sizeof(path), "%s/files/%s/%s", config->punto_montaje, file, tag);
+    log_error(logger, "DIAGNOSTICO: Intentando borrar directorio: %s", path); // Log de diagnóstico
     rmdir(path); // Borra el dir del tag
     
     metadata_free(m);
