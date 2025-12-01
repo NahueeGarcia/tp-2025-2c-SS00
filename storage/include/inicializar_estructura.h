@@ -1,6 +1,7 @@
 #ifndef INICIALIZAR_ESTRUCTURA_H
 #define INICIALIZAR_ESTRUCTURA_H
 
+#include "main.h"
 #include <stdio.h>      // printf, FILE, fopen, fprintf, fclose
 #include <stdlib.h>     // malloc, calloc, free, exit
 #include <string.h>     // strncpy, snprintf, memset, strerror
@@ -16,6 +17,7 @@
 
 #include <limits.h> // Esto es para PATH_MAX
 
+extern config_storage* config;
 
 void inicializar_estructura(char* punto_montaje, t_log* logger);
 int eliminar_directorio_recursivo(const char* path, t_log* logger);

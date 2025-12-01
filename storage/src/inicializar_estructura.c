@@ -22,7 +22,7 @@ int crear_directorios_base(const char* punto_montaje, t_log* logger) {
 int crear_superblock(const char* path, t_log* logger) {
     FILE* f = fopen(path, "w");
     if (!f) { log_error(logger, "fopen superblock: %s", strerror(errno)); return -1; }
-    fprintf(f, "FS_SIZE=65536\nBLOCK_SIZE=16\n");    // Valores con los que se crea el superblock
+    fprintf(f, "FS_SIZE=%d\nBLOCK_SIZE=%d\n", config->fs_size, config->block_size);
     fclose(f);
     log_debug(logger, "Creado %s", path);
     return 0;
@@ -171,97 +171,63 @@ int forzar_hardlink_logico(const char* punto_montaje, t_log* logger) {
     return 0;
 }
 
-// --- Función principal --- //
-
-
-
 int eliminar_directorio_recursivo(const char* path, t_log* logger) {
-
     DIR* d = opendir(path);
-
     size_t path_len = strlen(path);
-
     int r = -1;
 
-
-
     if (d) {
-
         struct dirent* p;
-
         r = 0;
 
         while (!r && (p = readdir(d))) {
-
             int r2 = -1;
-
             char* buf;
-
             size_t len;
 
-
-
+            // Ignorar directorios . y ..
             if (!strcmp(p->d_name, ".") || !strcmp(p->d_name, "..")) {
-
                 continue;
-
             }
 
-
-
+            // Calcular longitud del nuevo path y reservar memoria
             len = path_len + strlen(p->d_name) + 2;
-
             buf = malloc(len);
 
-
-
             if (buf) {
-
                 struct stat statbuf;
 
+                // Construir el path completo del elemento actual
                 snprintf(buf, len, "%s/%s", path, p->d_name);
 
+                // Obtener información del archivo/directorio
                 if (!stat(buf, &statbuf)) {
-
+                    // Verificar si es un directorio
                     if (S_ISDIR(statbuf.st_mode)) {
-
+                        // Llamada recursiva para eliminar subdirectorio
                         r2 = eliminar_directorio_recursivo(buf, logger);
-
                     } else {
-
+                        // Es un archivo, usar unlink
                         r2 = unlink(buf);
-
                     }
-
                 }
-
                 free(buf);
-
             }
-
+            // Si r2 fue -1, r se convierte en -1, saliendo del loop
             r = r2;
-
         }
-
         closedir(d);
-
     }
-
-
-
-    if (!r) {
-
-        r = rmdir(path);
-
+    
+    // Si la eliminación de contenido fue exitosa (r == 0), intentar eliminar el directorio padre
+    if (!r) { 
+        r = rmdir(path); 
     }
-
-
-
+    
     return r;
-
 }
 
-
+// --- Función principal --- //
 
 void inicializar_estructura(char* punto_montaje, t_log* logger) {
 

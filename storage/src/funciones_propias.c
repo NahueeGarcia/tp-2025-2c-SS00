@@ -540,7 +540,6 @@ int storage_delete_tag(char* file, char* tag) {
     remove(path);
     
     snprintf(path, sizeof(path), "%s/files/%s/%s", config->punto_montaje, file, tag);
-    log_error(logger, "DIAGNOSTICO: Intentando borrar directorio: %s", path); // Log de diagnóstico
     rmdir(path); // Borra el dir del tag
     
     metadata_free(m);
