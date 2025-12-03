@@ -229,8 +229,12 @@ void* atender_cliente(void* argumento){
         pthread_mutex_unlock(&mutex_cola);
         log_debug(logger, ">> mutex_cola liberado");
         
+        pthread_mutex_lock(&mutex_trabajadores);
+        int nivel_multiprocesamiento = list_size(lista_trabajadores);
+        pthread_mutex_unlock(&mutex_trabajadores);
+
         log_warning(logger, "## Se conecta un Query Control para ejecutar la Query %s con prioridad %d - Id asignado: %d. Nivel multiprocesamiento %d",
-                    consulta->descripcion, consulta->prioridad, consulta->id, list_size(lista_trabajadores));
+                    consulta->descripcion, consulta->prioridad, consulta->id, nivel_multiprocesamiento);
         
         // Hilo se queda esperando a que el QC se desconecte
         char buffer_basura[1];
@@ -354,6 +358,7 @@ void* worker_listener(void* arg){
             pthread_mutex_unlock(&mutex_workers_libres);
         }
         else if( op_code == OP_ENVIAR_DATOS_LEIDOS){
+            pthread_mutex_lock(&w->mutex);
             t_buffer* buffer = recibir_buffer(w->socket);
             char* file = buffer_read_string(buffer);
             char* tag = buffer_read_string(buffer);            
@@ -371,6 +376,7 @@ void* worker_listener(void* arg){
             destruir_buffer(respuesta);
             destruir_buffer(buffer);
             free(datos);
+            pthread_mutex_unlock(&w->mutex);
         }
         else if (op_code == OP_STORAGE_ERROR) {
             t_buffer* buffer = recibir_buffer(w->socket);
@@ -444,7 +450,9 @@ void* worker_listener(void* arg){
                 } else {
                     log_info(logger, "## Worker %d devolvió contexto de la Query %d (PC=%d)", w->worker_id, id, pc);
                     w->ejecutando->estado = READY;
+                    pthread_mutex_lock(&mutex_cola);
                     encolar_por_prioridad(w->ejecutando);
+                    pthread_mutex_unlock(&mutex_cola);
                 }
                 w->ejecutando = NULL;
             }
@@ -464,6 +472,8 @@ void* worker_listener(void* arg){
     remover_worker_por_socket(w->socket, query_afectada);
 
     if (query_afectada) {
+        log_error(logger, "Worker %d desconectado. Abortando query %d.", w->worker_id, query_afectada->id);
+        query_afectada->estado = EXIT;
         qc_notificar_fin_error(query_afectada);
         free(query_afectada);
     }
