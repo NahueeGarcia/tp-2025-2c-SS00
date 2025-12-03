@@ -31,6 +31,7 @@
 
 extern config_storage* config;
 extern t_log* logger;
+extern pthread_mutex_t g_mutex_storage_ops;
 
 // Las funciones que se declaren aca, se implementan en src/main.c
 // Por ejemplo:

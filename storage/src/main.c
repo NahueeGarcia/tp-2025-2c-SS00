@@ -4,6 +4,7 @@
 
 config_storage* config;
 t_log* logger;
+pthread_mutex_t g_mutex_storage_ops = PTHREAD_MUTEX_INITIALIZER;
 
 int main(int argc, char* argv[]) {
 
