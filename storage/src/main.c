@@ -4,7 +4,7 @@
 
 config_storage* config;
 t_log* logger;
-pthread_mutex_t g_mutex_storage_ops = PTHREAD_MUTEX_INITIALIZER;
+pthread_mutex_t g_mutex_storage_ops;
 
 int main(int argc, char* argv[]) {
 
@@ -21,6 +21,15 @@ int main(int argc, char* argv[]) {
 
     // Iniciamos el logger
     logger = iniciar_logger("storage_logs.log", "STORAGE_LOGGER", true, config->log_level);
+
+    // Inicializar el mutex con comprobación de errores
+    pthread_mutexattr_t attr;
+    pthread_mutexattr_init(&attr);
+    pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_ERRORCHECK);
+    if (pthread_mutex_init(&g_mutex_storage_ops, &attr) != 0) {
+        log_error(logger, "Fallo al inicializar el mutex de operaciones.");
+        return EXIT_FAILURE;
+    }
 
     // Inicializar estructura si corresponde
     if (strcmp(config->fresh_start, "TRUE") == 0) {

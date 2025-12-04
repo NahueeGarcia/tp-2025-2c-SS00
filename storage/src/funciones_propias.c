@@ -407,7 +407,7 @@ int storage_write_block(char* file, char* tag, uint32_t bloque_logico, char* con
 
     if (phys_actual == 0) {
         // El bloque lógico estaba vacío, se asigna uno nuevo
-        int nuevo_bloque_fisico = bitmap_find_free();
+        int nuevo_bloque_fisico = bitmap_find_and_mark();
         if (nuevo_bloque_fisico < 0) {
             log_error(logger, "storage_write_block: No hay bloques libres para asignar.");
             metadata_free(m);

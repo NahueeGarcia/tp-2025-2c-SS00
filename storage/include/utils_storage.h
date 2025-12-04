@@ -26,6 +26,7 @@ extern const char* BITMAP_FILE;
 extern const char* BLOCKS_INDEX_FILE;
 extern config_storage* config;
 extern t_log* logger;
+extern pthread_mutex_t g_mutex_storage_ops;
 
 // --- PATHS ---
 char* path_join(const char* a, const char* b);
@@ -47,6 +48,7 @@ int bitmap_mark_used(uint32_t block);
 int bitmap_mark_free(uint32_t block);
 int bitmap_is_used(uint32_t block);
 int bitmap_find_free(void);
+int bitmap_find_and_mark(void);
 
 // ---------- Blocks index helpers (hash->blocknum) ----------  
 char* compute_simple_hash(char* data, uint32_t len);

@@ -137,6 +137,8 @@ int create_fixed_size_file(const char* path, size_t size) {
     return 0;
 }
 
+#include <pthread.h>
+
 // ---------- Bitmap helpers (simplificado: bitmap file with 1 byte per block 0/1) ----------
 
 // Retorna el número total de bloques en el sistema, leyéndolo desde el superbloque.
@@ -147,8 +149,6 @@ uint32_t total_blocks_from_disk(void) {
     // Usar t_config para leer el superbloque
     t_config* sb_cfg = config_create(superblock_path);
     if (!sb_cfg) {
-        // No se puede usar el logger aquí de forma segura.
-        // Devolver 0 si falla la lectura.
         return 0;
     }
 
@@ -166,11 +166,10 @@ int bitmap_mark_used(uint32_t block) {
     char* path = bitmap_path();
     FILE* f = fopen(path, "r+");
     if (!f) {
-        // intentar crear
         f = fopen(path, "w+");
-        if (!f) return -1;
+        if (!f) { free(path); return -1; }
     }
-    if (fseek(f, block, SEEK_SET) != 0) { fclose(f); return -1; }
+    if (fseek(f, block, SEEK_SET) != 0) { fclose(f); free(path); return -1; }
     fputc(1, f);
     fclose(f);
     free(path);
@@ -207,22 +206,54 @@ int bitmap_find_free(void) {
     char* path = bitmap_path();
     FILE* f = fopen(path, "r");
     if (!f) {
-        // crear bitmap vacío
         f = fopen(path, "w+");
         if (!f) { free(path); return -1; }
-        // lo inicializamos en ceros (todo libre)
         for (uint32_t i = 0; i < total; ++i) fputc(0, f);
         fflush(f);
     }
-    // buscar byte 0
+    int free_block = -1;
     for (uint32_t i = 0; i < total; ++i) {
-        if (fseek(f, i, SEEK_SET) != 0) { fclose(f); free(path); return -1; }
+        if (fseek(f, i, SEEK_SET) != 0) { free_block = -1; break; }
         int c = fgetc(f);
-        if (c == 0) { fclose(f); free(path); return i; }
+        if (c == 0) { free_block = i; break; }
     }
     fclose(f);
     free(path);
-    return -1;
+    return free_block;
+}
+
+
+// Atomically finds a free block and marks it as used.
+// NOTE: This function is NOT thread-safe on its own.
+// It MUST be called from within a critical section protected by g_mutex_storage_ops.
+int bitmap_find_and_mark(void) {
+    uint32_t total = total_blocks_from_disk();
+    char* path = bitmap_path();
+    FILE* f = fopen(path, "r+"); // Open for reading and writing
+    if (!f) {
+        f = fopen(path, "w+");
+        if (!f) { free(path); return -1; }
+        for (uint32_t i = 0; i < total; ++i) fputc(0, f);
+        fflush(f);
+    }
+
+    int free_block = -1;
+    // We start from 1 because block 0 is reserved.
+    for (uint32_t i = 1; i < total; ++i) {
+        if (fseek(f, i, SEEK_SET) != 0) { free_block = -1; break; }
+        int c = fgetc(f);
+        if (c == EOF) { free_block = -1; break; }
+        if (c == 0) { // Found a free block
+            if (fseek(f, i, SEEK_SET) != 0) { free_block = -1; break; }
+            if (fputc(1, f) == EOF) { free_block = -1; break; }
+            free_block = i;
+            break; 
+        }
+    }
+
+    fclose(f);
+    free(path);
+    return free_block;
 }
 
 // ---------- Blocks index helpers (hash->blocknum) ----------    // ESTO TODAVIA NO SE IMPLEMENTA, ES PARA MAS ADELANTE
@@ -288,7 +319,6 @@ int write_block_to_disk(uint32_t blocknum, char* data, uint32_t len) {
     fwrite(data, 1, len, f);
     fclose(f);
     free(path);
-    bitmap_mark_used(blocknum);
     return 0;
 }
 

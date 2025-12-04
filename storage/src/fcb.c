@@ -64,10 +64,11 @@ metadata_t* metadata_load(char* file, char* tag) {
                 m->bloques = malloc(sizeof(uint32_t) * nblocks);
                 m->block_hashes = calloc(nblocks, sizeof(char*)); // Reservar espacio para los punteros a hash
                 m->bloques_count = 0;
-                char* token = strtok(s, ",");
+                char* saveptr;
+                char* token = strtok_r(s, ",", &saveptr);
                 while (token) {
                     m->bloques[m->bloques_count++] = (uint32_t)atoi(token);
-                    token = strtok(NULL, ",");
+                    token = strtok_r(NULL, ",", &saveptr);
                 }
             }
         }
