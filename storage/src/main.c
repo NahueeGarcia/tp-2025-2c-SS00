@@ -1,3 +1,4 @@
+#include <signal.h>
 #include "../include/main.h"
 #include "../include/atender_cliente.h"  // Esto habria que sacarlo de aca, solo es para probar
 
@@ -7,6 +8,7 @@ t_log* logger;
 pthread_mutex_t g_mutex_storage_ops;
 
 int main(int argc, char* argv[]) {
+    signal(SIGPIPE, SIG_IGN); // Ignorar la señal SIGPIPE para evitar que el proceso termine por enviar a un socket cerrado
 
     // Argumentos
     if(argc != 2){
