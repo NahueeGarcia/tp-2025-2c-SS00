@@ -38,7 +38,7 @@ void* atender_cliente(void* arg) {
     pthread_mutex_unlock(&g_mutex_workers);
 
     log_info(logger, "Handshake exitoso con Worker %d.", id_worker);
-    log_info(logger, "##Se conecta Worker %d - Total workers: %d", id_worker, cant_actual);
+    log_info(logger, "##Se conecta el Worker %d - Total workers: %d", id_worker, cant_actual);
 
     while (1) {
         t_op_code instruccion;
@@ -260,7 +260,7 @@ void* atender_cliente(void* arg) {
     pthread_mutex_lock(&g_mutex_workers);
     cant_actual = --g_cantidad_workers;
     pthread_mutex_unlock(&g_mutex_workers);
-    log_info(logger, "##Se desconecta Worker %d - Total workers: %d", id_worker, cant_actual);
+    log_info(logger, "##Se desconecta el Worker %d - Total workers: %d", id_worker, cant_actual);
 
     return NULL;
 }
