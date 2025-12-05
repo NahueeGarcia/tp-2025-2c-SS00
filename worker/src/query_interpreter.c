@@ -175,7 +175,7 @@ t_list* obtener_paginas_necesarias(char* direccion_base, int tamanio){
     int pagina_inicial = atoi(direccion_base) / tamanio_pagina;
     log_debug(logger, "OPN_DEBUG: pagina_inicial = %d", pagina_inicial);
 
-    int pagina_final = (atoi(direccion_base) + tamanio) / tamanio_pagina;
+    int pagina_final = (atoi(direccion_base) + tamanio - 1) / tamanio_pagina;
     log_debug(logger, "OPN_DEBUG: pagina_final = %d", pagina_final);
 
     for(int i = pagina_inicial; i <= pagina_final; i++){
