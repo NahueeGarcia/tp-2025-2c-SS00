@@ -26,12 +26,12 @@
 extern t_log* logger; 
 extern config_storage* config;
 
-int storage_create(char* file, char* tag, uint32_t tamanio);
-int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio);
-int storage_tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino);
-int storage_commit(char* file, char* tag);
-int storage_write_block(char* file, char* tag, uint32_t bloque_logico, char* contenido, uint32_t longitud);
-char* storage_read_block(char* file, char* tag, uint32_t bloque_logico, uint32_t* out_longitud);
-int storage_delete_tag(char* file, char* tag);
+int storage_create(uint32_t query_id, char* file, char* tag, uint32_t tamanio);
+int storage_truncate(uint32_t query_id, char* file, char* tag, uint32_t nuevo_tamanio);
+int storage_tag(uint32_t query_id, char* file_origen, char* tag_origen, char* file_destino, char* tag_destino);
+int storage_commit(uint32_t query_id, char* file, char* tag);
+int storage_write_block(uint32_t query_id, char* file, char* tag, uint32_t bloque_logico, char* contenido, uint32_t longitud);
+char* storage_read_block(uint32_t query_id, char* file, char* tag, uint32_t bloque_logico, uint32_t* out_longitud);
+int storage_delete_tag(uint32_t query_id, char* file, char* tag);
 
 #endif

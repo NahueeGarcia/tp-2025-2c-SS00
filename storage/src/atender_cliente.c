@@ -74,7 +74,7 @@ void* atender_cliente(void* arg) {
                 log_debug(logger, "[Query %u] CREATE: File=%s, Tag=%s", query_id, file, tag);
 
                 pthread_mutex_lock(&g_mutex_storage_ops);
-                int resultado = storage_create(file, tag, tamanio);
+                int resultado = storage_create(query_id, file, tag, tamanio);
                 pthread_mutex_unlock(&g_mutex_storage_ops);
 
                 // Discriminar si se termino bien y mandar el op_code bien o mal
@@ -98,7 +98,7 @@ void* atender_cliente(void* arg) {
                 log_debug(logger, "[Query %u] TRUNCATE: File=%s, Tag=%s, Tamaño=%u", query_id, file, tag, nuevo_tamanio);
 
                 pthread_mutex_lock(&g_mutex_storage_ops);
-                int resultado = storage_truncate(file, tag, nuevo_tamanio);
+                int resultado = storage_truncate(query_id, file, tag, nuevo_tamanio);
                 pthread_mutex_unlock(&g_mutex_storage_ops);
                 enviar_op_code(socket_cliente, resultado == 0 ? OP_STORAGE_OK : OP_STORAGE_ERROR);
 
@@ -124,7 +124,7 @@ void* atender_cliente(void* arg) {
                 log_debug(logger, "[Query %u] WRITE: File=%s, Tag=%s, Bloque Lógico=%u", query_id, file, tag, bloque_logico);
 
                 pthread_mutex_lock(&g_mutex_storage_ops);
-                int resultado = storage_write_block(file, tag, bloque_logico, contenido, contenido_len);
+                int resultado = storage_write_block(query_id, file, tag, bloque_logico, contenido, contenido_len);
                 pthread_mutex_unlock(&g_mutex_storage_ops);
                 enviar_op_code(socket_cliente, resultado == 0 ? OP_STORAGE_OK : OP_STORAGE_ERROR);
 
@@ -150,7 +150,7 @@ void* atender_cliente(void* arg) {
                 log_debug(logger, "[Query %u] READ: File=%s, Tag=%s, Bloque Lógico=%u", query_id, file, tag, bloque_logico);
 
                 pthread_mutex_lock(&g_mutex_storage_ops);
-                void* datos = storage_read_block(file, tag, bloque_logico, &out_longitud); 
+                void* datos = storage_read_block(query_id, file, tag, bloque_logico, &out_longitud); 
                 pthread_mutex_unlock(&g_mutex_storage_ops);
 
                 if (datos != NULL) {
@@ -194,7 +194,7 @@ void* atender_cliente(void* arg) {
                 log_debug(logger, "[Query %u] TAG: Origen=%s:%s, Destino=%s:%s", query_id, file_origen, tag_origen, file_destino, tag_destino);
 
                 pthread_mutex_lock(&g_mutex_storage_ops);
-                int resultado = storage_tag(file_origen, tag_origen, file_destino, tag_destino);
+                int resultado = storage_tag(query_id, file_origen, tag_origen, file_destino, tag_destino);
                 pthread_mutex_unlock(&g_mutex_storage_ops);
                 enviar_op_code(socket_cliente, resultado == 0 ? OP_STORAGE_OK : OP_STORAGE_ERROR);
 
@@ -217,7 +217,7 @@ void* atender_cliente(void* arg) {
                 log_debug(logger, "[Query %u] COMMIT: File=%s, Tag=%s", query_id, file, tag);
 
                 pthread_mutex_lock(&g_mutex_storage_ops);
-                int resultado = storage_commit(file, tag);
+                int resultado = storage_commit(query_id, file, tag);
                 pthread_mutex_unlock(&g_mutex_storage_ops);
                 enviar_op_code(socket_cliente, resultado == 0 ? OP_STORAGE_OK : OP_STORAGE_ERROR);
 
@@ -237,7 +237,7 @@ void* atender_cliente(void* arg) {
 
                 log_debug(logger, "[Query %u] DELETE: File=%s, Tag=%s", query_id, file, tag);
                 pthread_mutex_lock(&g_mutex_storage_ops);
-                int resultado = storage_delete_tag(file, tag);
+                int resultado = storage_delete_tag(query_id, file, tag);
                 pthread_mutex_unlock(&g_mutex_storage_ops);
                 enviar_op_code(socket_cliente, resultado == 0 ? OP_STORAGE_OK : OP_STORAGE_ERROR);
 

@@ -56,7 +56,7 @@ static metadata_t* metadata_duplicate(const metadata_t* src) {
  * @brief Crea o actualiza el hard link de un bloque lógico a un bloque físico.
  * Elimina el link anterior si existía.
  */
-static void actualizar_hard_link(char* file, char* tag, uint32_t bloque_logico, uint32_t bloque_fisico) {
+static void actualizar_hard_link(uint32_t query_id, char* file, char* tag, uint32_t bloque_logico, uint32_t bloque_fisico) {
     char logical_path[PATH_MAX];
     char physical_path[PATH_MAX];
 
@@ -70,7 +70,10 @@ static void actualizar_hard_link(char* file, char* tag, uint32_t bloque_logico, 
     snprintf(physical_path, sizeof(physical_path), "%s/physical_blocks/block%04u.dat", config->punto_montaje, bloque_fisico);
 
     unlink(logical_path); // Eliminar el link viejo, si existe. No falla si no existe.
-    if (link(physical_path, logical_path) != 0) {
+    if (link(physical_path, logical_path) == 0) {
+        // Hard Link Agregado: "##<QUERY_ID> - <NOMBRE_FILE>:<TAG> Se agregó el hard link del bloque lógico <BLOQUE_LOGICO> al bloque físico <BLOQUE_FISICO>"
+        log_info(logger, "##%u - %s:%s Se agregó el hard link del bloque lógico %u al bloque físico %u", query_id, file, tag, bloque_logico, bloque_fisico);
+    } else {
         log_error(logger, "Error al crear hard link de %s a %s: %s", physical_path, logical_path, strerror(errno));
     }
 }
@@ -78,54 +81,37 @@ static void actualizar_hard_link(char* file, char* tag, uint32_t bloque_logico, 
 /**
  * @brief Elimina el hard link de un bloque lógico.
  */
-static void eliminar_hard_link(char* file, char* tag, uint32_t bloque_logico) {
+static void eliminar_hard_link(uint32_t query_id, char* file, char* tag, uint32_t bloque_logico, uint32_t bloque_fisico_original) {
     char logical_path[PATH_MAX];
     snprintf(logical_path, sizeof(logical_path), "%s/files/%s/%s/logical_blocks/%06u.dat", config->punto_montaje, file, tag, bloque_logico);
-    if (unlink(logical_path) != 0 && errno != ENOENT) { // No loguear error si el archivo no existía (ENOENT)
+    if (unlink(logical_path) == 0) {
+        // Hard Link Eliminado: "##<QUERY_ID> - <NOMBRE_FILE>:<TAG> Se eliminó el hard link del bloque lógico <BLOQUE_LOGICO> al bloque físico <BLOQUE_FISICO>"
+        log_info(logger, "##%u - %s:%s Se eliminó el hard link del bloque lógico %u al bloque físico %u", query_id, file, tag, bloque_logico, bloque_fisico_original);
+    } else if (errno != ENOENT) { // No loguear error si el archivo no existía (ENOENT)
         log_error(logger, "Error al eliminar hard link %s: %s", logical_path, strerror(errno));
     }
 }
 
 /**
- * @brief Cuenta cuántos File:Tags en todo el sistema están usando un bloque físico.
+ * @brief Cuenta cuántos hard-links tiene un bloque físico usando stat.
+ * @return El número de links, o 0 si el bloque no existe. Un bloque físico solo existe si tiene 1 o mas links.
+ * El archivo original en physical_blocks/ cuenta como 1 link. Cada hard-link de un logical_block/ suma 1.
+ * Un bloque físico recién reservado y nunca usado tendrá 1 link. Si es usado por 1 bloque lógico, tendrá 2 links.
  */
 static int contar_referencias_a_bloque(uint32_t bloque_fisico) {
     if (bloque_fisico == 0) return INT_MAX; // El bloque 0 nunca se libera.
 
-    int count = 0;
-    char files_path[PATH_MAX];
-    snprintf(files_path, sizeof(files_path), "%s/files", config->punto_montaje);
+    char physical_path[PATH_MAX];
+    snprintf(physical_path, sizeof(physical_path), "%s/physical_blocks/block%04u.dat", config->punto_montaje, bloque_fisico);
 
-    DIR* d_files = opendir(files_path);
-    if (!d_files) return 0;
-
-    struct dirent* f_entry;
-    while ((f_entry = readdir(d_files)) != NULL) {
-        if (f_entry->d_type != DT_DIR || strcmp(f_entry->d_name, ".") == 0 || strcmp(f_entry->d_name, "..") == 0) continue;
-
-        char tags_path[PATH_MAX];
-        snprintf(tags_path, sizeof(tags_path), "%s/%s", files_path, f_entry->d_name);
-        DIR* d_tags = opendir(tags_path);
-        if (!d_tags) continue;
-
-        struct dirent* t_entry;
-        while ((t_entry = readdir(d_tags)) != NULL) {
-            if (t_entry->d_type != DT_DIR || strcmp(t_entry->d_name, ".") == 0 || strcmp(t_entry->d_name, "..") == 0) continue;
-            
-            metadata_t* meta = metadata_load(f_entry->d_name, t_entry->d_name);
-            if (!meta) continue;
-
-            for (uint32_t i = 0; i < meta->bloques_count; i++) {
-                if (meta->bloques[i] == bloque_fisico) {
-                    count++;
-                }
-            }
-            metadata_free(meta);
-        }
-        closedir(d_tags);
+    struct stat st;
+    if (stat(physical_path, &st) != 0) {
+        // Si stat falla (ej. ENOENT), el archivo no existe, no tiene referencias.
+        return 0;
     }
-    closedir(d_files);
-    return count;
+
+    // st_nlink nos da el número exacto de hard links al archivo.
+    return st.st_nlink;
 }
 
 /**
@@ -201,7 +187,7 @@ static void eliminar_hash_de_indice(const char* hash_a_eliminar) {
 
 // --- Operaciones Principales ---
 
-int storage_create(char* file, char* tag, uint32_t tamanio) {
+int storage_create(uint32_t query_id, char* file, char* tag, uint32_t tamanio) {
     char* dir_path = filetag_dir_path(file, tag);
     
     // -- Check for existence --
@@ -237,9 +223,9 @@ int storage_create(char* file, char* tag, uint32_t tamanio) {
     return 0;
 }
 
-int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
-    if (nuevo_tamanio % config->block_size != 0) { // Aca hay que hacer un BLOCK_SIZE dinamico (de momento lo hardcodeo con 4096)
-        log_error(logger, "storage_truncate: El nuevo tamaño %u no es múltiplo de BLOCK_SIZE %u", nuevo_tamanio, config->block_size);  // Aca hay que hacer un BLOCK_SIZE dinamico (de momento lo hardcodeo con 4096)
+int storage_truncate(uint32_t query_id, char* file, char* tag, uint32_t nuevo_tamanio) {
+    if (nuevo_tamanio % config->block_size != 0) {
+        log_error(logger, "storage_truncate: El nuevo tamaño %u no es múltiplo de BLOCK_SIZE %u", nuevo_tamanio, config->block_size);
         return -1; 
     }
 
@@ -250,7 +236,7 @@ int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
     }
 
     uint32_t old_blocks_qty = m->bloques_count;
-    uint32_t new_blocks_qty = nuevo_tamanio / config->block_size;  // Aca hay que hacer un BLOCK_SIZE dinamico (de momento lo hardcodeo con 4096)
+    uint32_t new_blocks_qty = nuevo_tamanio / config->block_size;
 
     if (new_blocks_qty > old_blocks_qty) { // Agrandar
         m->bloques = realloc(m->bloques, sizeof(uint32_t) * new_blocks_qty);
@@ -258,17 +244,20 @@ int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
         for (uint32_t i = old_blocks_qty; i < new_blocks_qty; ++i) {
             m->bloques[i] = 0; // Apuntar al bloque físico 0 (nulo/vacío)
             m->block_hashes[i] = NULL; // El hash para el nuevo bloque es nulo hasta el commit
-            actualizar_hard_link(file, tag, i, 0); // Crear hard link al bloque nulo
+            actualizar_hard_link(query_id, file, tag, i, 0); // Crear hard link al bloque nulo
         }
     } else if (new_blocks_qty < old_blocks_qty) { // Achicar
         for (uint32_t i = new_blocks_qty; i < old_blocks_qty; ++i) {
             uint32_t phys_block = m->bloques[i];
-            if (contar_referencias_a_bloque(phys_block) <= 1) {
+            // Si el bloque físico tiene 2 o menos referencias, significa que este es el último o único
+            // hard link que existe (además del archivo original en physical_blocks). Al borrarlo,
+            // el bloque físico puede ser liberado.
+            if (contar_referencias_a_bloque(phys_block) <= 2) {
                 bitmap_mark_free(phys_block);
                 // Opcional: eliminar hash del índice si ya no se usa.
             }
             free(m->block_hashes[i]); // Liberar el hash del bloque que se elimina
-            eliminar_hard_link(file, tag, i); // Eliminar el hard link del bloque lógico
+            eliminar_hard_link(query_id, file, tag, i, phys_block); // Eliminar el hard link del bloque lógico
         }
         m->bloques = realloc(m->bloques, sizeof(uint32_t) * new_blocks_qty);
         m->block_hashes = realloc(m->block_hashes, sizeof(char*) * new_blocks_qty);
@@ -282,7 +271,7 @@ int storage_truncate(char* file, char* tag, uint32_t nuevo_tamanio) {
     return 0;
 }
 
-int storage_tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino) {
+int storage_tag(uint32_t query_id, char* file_origen, char* tag_origen, char* file_destino, char* tag_destino) {
     char dir_path_destino[PATH_MAX];
     snprintf(dir_path_destino, sizeof(dir_path_destino), "%s/files/%s/%s", config->punto_montaje, file_destino, tag_destino);
     
@@ -299,25 +288,17 @@ int storage_tag(char* file_origen, char* tag_origen, char* file_destino, char* t
     }
 
     // Crear directorio destino
-    snprintf(dir_path_destino, sizeof(dir_path_destino), "%s/files/%s/%s/logical_blocks", config->punto_montaje, file_destino, tag_destino);
-    if (ensure_dirs_recursive(dir_path_destino, 0777) == -1) {
-        log_error(logger, "storage_tag: No se pudo crear el directorio destino %s", dir_path_destino);
+    char logical_blocks_dir[PATH_MAX];
+    snprintf(logical_blocks_dir, sizeof(logical_blocks_dir), "%s/files/%s/%s/logical_blocks", config->punto_montaje, file_destino, tag_destino);
+    if (ensure_dirs_recursive(logical_blocks_dir, 0777) == -1) {
+        log_error(logger, "storage_tag: No se pudo crear el directorio destino %s", logical_blocks_dir);
         metadata_free(meta_origen);
         return -1;
     }
 
     // Crear hard links
     for (uint32_t i = 0; i < meta_origen->bloques_count; i++) {
-        char physical_path[PATH_MAX];
-        char logical_path[PATH_MAX];
-        snprintf(physical_path, sizeof(physical_path), "%s/physical_blocks/block%04u.dat", config->punto_montaje, meta_origen->bloques[i]);
-        snprintf(logical_path, sizeof(logical_path), "%s/%06u.dat", dir_path_destino, i);
-        
-        unlink(logical_path); // Por si existía
-        if (link(physical_path, logical_path) != 0) {
-            log_error(logger, "storage_tag: Falló al crear hard link de %s a %s: %s", physical_path, logical_path, strerror(errno));
-            // Aquí deberías limpiar los links ya creados
-        }
+        actualizar_hard_link(query_id, file_destino, tag_destino, i, meta_origen->bloques[i]);
     }
 
     // Copiar metadata y poner en WORK_IN_PROGRESS
@@ -336,7 +317,7 @@ int storage_tag(char* file_origen, char* tag_origen, char* file_destino, char* t
     return 0;
 }
 
-int storage_commit(char* file, char* tag) {
+int storage_commit(uint32_t query_id, char* file, char* tag) {
     metadata_t* m = metadata_load(file, tag);
     if (!m) return -1;
     if (m->state == STATE_COMMITED) {
@@ -388,7 +369,7 @@ int storage_commit(char* file, char* tag) {
     return 0;
 }
 
-int storage_write_block(char* file, char* tag, uint32_t bloque_logico, char* contenido, uint32_t longitud) {
+int storage_write_block(uint32_t query_id, char* file, char* tag, uint32_t bloque_logico, char* contenido, uint32_t longitud) {
     metadata_t* m = metadata_load(file, tag);
     if (!m) return -1;
 
@@ -404,69 +385,38 @@ int storage_write_block(char* file, char* tag, uint32_t bloque_logico, char* con
     }
 
     uint32_t phys_actual = m->bloques[bloque_logico];
+    int refs = contar_referencias_a_bloque(phys_actual);
 
-    if (phys_actual == 0) {
-        // El bloque lógico estaba vacío, se asigna uno nuevo
+    if (phys_actual == 0 || refs > 2) { // Bloque nulo o compartido (CoW)
         int nuevo_bloque_fisico = bitmap_find_and_mark();
         if (nuevo_bloque_fisico < 0) {
             log_error(logger, "storage_write_block: No hay bloques libres para asignar.");
             metadata_free(m);
             return -1;
         }
+        if (phys_actual != 0) {
+            log_info(logger, "CoW: El bloque físico %u está compartido. Copiando a nuevo bloque %u.", phys_actual, nuevo_bloque_fisico);
+        }
         write_block_to_disk(nuevo_bloque_fisico, contenido, longitud);
         m->bloques[bloque_logico] = nuevo_bloque_fisico;
-            } else {
-                // El bloque lógico apuntaba a un bloque físico, verificar CoW
-                // OJO: La funcion contar_referencias_a_bloque es lenta y resetea el cache. 
-                // Idealmente, se deberia mantener un contador de referencias por bloque.
-                // Pero para esta implementacion, la usaremos.
-                int refs = contar_referencias_a_bloque(phys_actual); 
-                
-                if (refs > 1) { // Hay otras referencias, se necesita CoW
-                    int nuevo_bloque_fisico = bitmap_find_free();
-                    if (nuevo_bloque_fisico < 0) {
-                        log_error(logger, "storage_write_block: No hay bloques libres para CoW.");
-                        metadata_free(m);
-                        return -1;
-                    }
-                    
-                    log_info(logger, "CoW: El bloque físico %u está referenciado %d veces. Copiando a nuevo bloque %u.", phys_actual, refs, nuevo_bloque_fisico);
-                    write_block_to_disk(nuevo_bloque_fisico, contenido, longitud);
+    } else { // Es la única referencia (refs=2) o un bloque recién asignado sin link aún (refs=1), se puede escribir directamente
+        write_block_to_disk(phys_actual, contenido, longitud);
+    }
     
-                    // Almacenar el bloque antiguo ANTES de actualizar el FCB
-                    uint32_t bloque_fisico_antiguo_CoW = m->bloques[bloque_logico]; 
+    // Invalidar el hash del bloque que acabamos de escribir, para que se recalcule en el commit
+    free(m->block_hashes[bloque_logico]);
+    m->block_hashes[bloque_logico] = NULL;
     
-                    m->bloques[bloque_logico] = nuevo_bloque_fisico; // Apuntar el FCB al nuevo bloque
+    // Actualizar el hard link para que apunte al bloque físico correcto
+    actualizar_hard_link(query_id, file, tag, bloque_logico, m->bloques[bloque_logico]);
     
-                    // Ahora, el bloque antiguo ha perdido una referencia de este FCB.
-                    // Si nadie más lo referencia, debe ser liberado.
-                    // Recontamos para verificar las referencias restantes al bloque_fisico_antiguo_CoW.
-                    if (contar_referencias_a_bloque(bloque_fisico_antiguo_CoW) == 0) {
-                        log_info(logger, "Liberando bloque físico %u (sin referencias post-CoW)", bloque_fisico_antiguo_CoW);
-                        bitmap_mark_free(bloque_fisico_antiguo_CoW);
-                        // Opcional: eliminar hash del índice si lo tenía
-                        // (Esto es más complejo ya que no sabemos el hash del bloque antiguo fácilmente aquí.
-                        // Podría ser necesario modificar el índice para manejar las referencias a bloques.)
-                    }
-                } else { // Es la única referencia, se puede escribir directamente
-                    write_block_to_disk(phys_actual, contenido, longitud);
-                }
-            }
-    
-            // Invalidar el hash del bloque que acabamos de escribir, para que se recalcule en el commit
-            free(m->block_hashes[bloque_logico]);
-            m->block_hashes[bloque_logico] = NULL;
-    
-            // Actualizar el hard link para que apunte al bloque físico correcto
-            actualizar_hard_link(file, tag, bloque_logico, m->bloques[bloque_logico]);
-    
-            metadata_save(file, tag, m);
-            metadata_free(m);
-            log_info(logger, "storage_write_block: Escrito bloque lógico %u de %s:%s", bloque_logico, file, tag);
-            return 0;
+    metadata_save(file, tag, m);
+    metadata_free(m);
+    log_info(logger, "storage_write_block: Escrito bloque lógico %u de %s:%s", bloque_logico, file, tag);
+    return 0;
 }
     
-char* storage_read_block(char* file, char* tag, uint32_t bloque_logico, uint32_t* out_longitud) {
+char* storage_read_block(uint32_t query_id, char* file, char* tag, uint32_t bloque_logico, uint32_t* out_longitud) {
     metadata_t* m = metadata_load(file, tag);
     if (!m) {
         log_error(logger, "storage_read_block: Metadata no encontrada para %s:%s", file, tag);
@@ -504,7 +454,7 @@ char* storage_read_block(char* file, char* tag, uint32_t bloque_logico, uint32_t
     return data;
 }
     
-int storage_delete_tag(char* file, char* tag) {
+int storage_delete_tag(uint32_t query_id, char* file, char* tag) {
     metadata_t* m = metadata_load(file, tag);
     if (!m) {
         log_error(logger, "storage_delete_tag: Metadata no encontrada para %s:%s", file, tag);
@@ -518,18 +468,15 @@ int storage_delete_tag(char* file, char* tag) {
         return -1; // O un código de error específico para "protegido"
     }
     
-    // Liberar bloques no referenciados
+    // Liberar bloques y borrar hard links
     for (uint32_t i = 0; i < m->bloques_count; ++i) {
         uint32_t phys = m->bloques[i];
-        if (contar_referencias_a_bloque(phys) <= 1) {
+        // Si el bloque tiene 2 o menos links, este es el último. Liberarlo.
+        if (contar_referencias_a_bloque(phys) <= 2) {
             bitmap_mark_free(phys);
             // Opcional: buscar hash y eliminarlo del índice
         }
-    }
-    
-    // Borrar hard links, directorio lógico y metadata
-    for (uint32_t i = 0; i < m->bloques_count; ++i) {
-        eliminar_hard_link(file, tag, i);
+        eliminar_hard_link(query_id, file, tag, i, phys);
     }
     
     char path[PATH_MAX];
@@ -545,4 +492,4 @@ int storage_delete_tag(char* file, char* tag) {
     metadata_free(m);
     log_info(logger, "storage_delete_tag: Eliminado %s:%s", file, tag);
     return 0;
-}    
+}
