@@ -349,12 +349,12 @@ int storage_commit(uint32_t query_id, char* file, char* tag) {
             // Deduplicación de Bloque: "##<QUERY_ID> - <NOMBRE_FILE>:<TAG> Bloque Lógico <BLOQUE> se reasigna de <BLOQUE_FISICO_ACTUAL> a <BLOQUE_FISICO_CONFIRMADO>"
             log_info(logger, "##%u - %s:%s Bloque Lógico %u se reasigna de %u a %u", query_id, file, tag, i, phys_actual, phys_existente);
             m->bloques[i] = phys_existente; // Re-apuntar al bloque existente.
+            actualizar_hard_link(query_id, file, tag, i, phys_existente); // Actualizar hard link al bloque deduplicado.
             
             // Liberar el bloque físico actual si ya nadie lo referencia.
             if (contar_referencias_a_bloque(phys_actual) <= 1) {
                 log_info(logger, "##%u - Bloque Físico Liberado - Número de Bloque: %u", query_id, phys_actual);
                 bitmap_mark_free(phys_actual);
-                eliminar_hash_de_indice(hash); // Eliminar hash viejo si lo hubiera
             }
         } else {
             // No existe, se agrega al índice.
