@@ -71,7 +71,6 @@ static void actualizar_hard_link(uint32_t query_id, char* file, char* tag, uint3
 
     unlink(logical_path); // Eliminar el link viejo, si existe. No falla si no existe.
     if (link(physical_path, logical_path) == 0) {
-        // Hard Link Agregado: "##<QUERY_ID> - <NOMBRE_FILE>:<TAG> Se agregó el hard link del bloque lógico <BLOQUE_LOGICO> al bloque físico <BLOQUE_FISICO>"
         log_info(logger, "##%u - %s:%s Se agregó el hard link del bloque lógico %u al bloque físico %u", query_id, file, tag, bloque_logico, bloque_fisico);
     } else {
         log_error(logger, "Error al crear hard link de %s a %s: %s", physical_path, logical_path, strerror(errno));
@@ -85,7 +84,6 @@ static void eliminar_hard_link(uint32_t query_id, char* file, char* tag, uint32_
     char logical_path[PATH_MAX];
     snprintf(logical_path, sizeof(logical_path), "%s/files/%s/%s/logical_blocks/%06u.dat", config->punto_montaje, file, tag, bloque_logico);
     if (unlink(logical_path) == 0) {
-        // Hard Link Eliminado: "##<QUERY_ID> - <NOMBRE_FILE>:<TAG> Se eliminó el hard link del bloque lógico <BLOQUE_LOGICO> al bloque físico <BLOQUE_FISICO>"
         log_info(logger, "##%u - %s:%s Se eliminó el hard link del bloque lógico %u al bloque físico %u", query_id, file, tag, bloque_logico, bloque_fisico_original);
     } else if (errno != ENOENT) { // No loguear error si el archivo no existía (ENOENT)
         log_error(logger, "Error al eliminar hard link %s: %s", logical_path, strerror(errno));
@@ -253,6 +251,7 @@ int storage_truncate(uint32_t query_id, char* file, char* tag, uint32_t nuevo_ta
             // hard link que existe (además del archivo original en physical_blocks). Al borrarlo,
             // el bloque físico puede ser liberado.
             if (contar_referencias_a_bloque(phys_block) <= 2) {
+                log_info(logger, "##%u - Bloque Físico Liberado - Número de Bloque: %u", query_id, phys_block);
                 bitmap_mark_free(phys_block);
                 // Opcional: eliminar hash del índice si ya no se usa.
             }
@@ -347,11 +346,13 @@ int storage_commit(uint32_t query_id, char* file, char* tag) {
         uint32_t phys_existente;
         if (buscar_hash_en_indice(hash, &phys_existente) && phys_existente != phys_actual) {
             // Deduplicación: el contenido ya existe en otro bloque.
-            log_info(logger, "Deduplicando bloque lógico %u (físico %u) a bloque físico %u", i, phys_actual, phys_existente);
+            // Deduplicación de Bloque: "##<QUERY_ID> - <NOMBRE_FILE>:<TAG> Bloque Lógico <BLOQUE> se reasigna de <BLOQUE_FISICO_ACTUAL> a <BLOQUE_FISICO_CONFIRMADO>"
+            log_info(logger, "##%u - %s:%s Bloque Lógico %u se reasigna de %u a %u", query_id, file, tag, i, phys_actual, phys_existente);
             m->bloques[i] = phys_existente; // Re-apuntar al bloque existente.
             
             // Liberar el bloque físico actual si ya nadie lo referencia.
             if (contar_referencias_a_bloque(phys_actual) <= 1) {
+                log_info(logger, "##%u - Bloque Físico Liberado - Número de Bloque: %u", query_id, phys_actual);
                 bitmap_mark_free(phys_actual);
                 eliminar_hash_de_indice(hash); // Eliminar hash viejo si lo hubiera
             }
@@ -394,6 +395,8 @@ int storage_write_block(uint32_t query_id, char* file, char* tag, uint32_t bloqu
             metadata_free(m);
             return -1;
         }
+        log_info(logger, "##%u - Bloque Físico Reservado - Número de Bloque: %d", query_id, nuevo_bloque_fisico);
+
         if (phys_actual != 0) {
             log_info(logger, "CoW: El bloque físico %u está compartido. Copiando a nuevo bloque %u.", phys_actual, nuevo_bloque_fisico);
         }
@@ -473,6 +476,7 @@ int storage_delete_tag(uint32_t query_id, char* file, char* tag) {
         uint32_t phys = m->bloques[i];
         // Si el bloque tiene 2 o menos links, este es el último. Liberarlo.
         if (contar_referencias_a_bloque(phys) <= 2) {
+            log_info(logger, "##%u - Bloque Físico Liberado - Número de Bloque: %u", query_id, phys);
             bitmap_mark_free(phys);
             // Opcional: buscar hash y eliminarlo del índice
         }
