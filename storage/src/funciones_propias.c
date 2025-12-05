@@ -28,19 +28,13 @@ static metadata_t* metadata_duplicate(const metadata_t* src) {
     }
 
     // Copia profunda del array de hashes
-    if (src->bloques_count > 0 && src->block_hashes) {
-        dest->block_hashes = malloc(sizeof(char*) * src->bloques_count);
+    if (src->bloques_count > 0) {
+        // Un nuevo tag WIP no hereda los hashes. Se inicializan en NULL y se calculan en el COMMIT.
+        dest->block_hashes = calloc(src->bloques_count, sizeof(char*));
         if (!dest->block_hashes) {
             free(dest->bloques);
             free(dest);
             return NULL;
-        }
-        for (uint32_t i = 0; i < src->bloques_count; i++) {
-            if (src->block_hashes[i]) {
-                dest->block_hashes[i] = strdup(src->block_hashes[i]);
-            } else {
-                dest->block_hashes[i] = NULL;
-            }
         }
     } else {
         dest->block_hashes = NULL;
