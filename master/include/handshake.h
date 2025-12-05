@@ -5,7 +5,7 @@
 #include "../../utils/include/estructuras.h"
 
 void* atender_cliente(void* argumento);
-void remover_worker_por_socket(int socket, Consulta* query_finalizada);
+void remover_worker_por_socket(int socket, int worker_id, Consulta* query_finalizada);
 void asignar_a_worker(Trabajador* w, Consulta* c);
 void qc_notificar_fin_ok(Consulta* c);
 void qc_notificar_fin_error(Consulta* c);

@@ -260,7 +260,7 @@ void* atender_cliente(void* argumento){
 }
 
 //remover worker al desconectarse 
-void remover_worker_por_socket(int socket, Consulta* query_finalizada) {
+void remover_worker_por_socket(int socket, int worker_id, Consulta* query_finalizada) {
     pthread_mutex_lock(&mutex_trabajadores);
 
     // Buscar el índice del worker por su socket
@@ -276,9 +276,9 @@ void remover_worker_por_socket(int socket, Consulta* query_finalizada) {
     if (idx >= 0) {
         Trabajador* t = list_remove(lista_trabajadores, idx);
         if (query_finalizada) {
-            log_info(logger, "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d", t->worker_id, query_finalizada->id, list_size(lista_trabajadores));
+            log_info(logger, "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d", worker_id, query_finalizada->id, list_size(lista_trabajadores));
         } else {
-            log_info(logger, "## Se desconecta el Worker %d - Cantidad total de Workers: %d", t->worker_id, list_size(lista_trabajadores));
+            log_info(logger, "## Se desconecta el Worker %d - Cantidad total de Workers: %d", worker_id, list_size(lista_trabajadores));
         }
         pthread_mutex_destroy(&t->mutex); // Destruir el mutex
         free(t); // liberar la memoria del worker
@@ -467,12 +467,13 @@ void* worker_listener(void* arg){
     pthread_mutex_lock(&w->mutex);
     Consulta* query_afectada = w->ejecutando;
     w->ejecutando = NULL; // Asegurarse de que no se acceda más a esta query a través del worker
+    int worker_id_desconectado = w->worker_id;
     pthread_mutex_unlock(&w->mutex);
 
-    remover_worker_por_socket(w->socket, query_afectada);
+    remover_worker_por_socket(w->socket, worker_id_desconectado, query_afectada);
 
     if (query_afectada) {
-        log_error(logger, "Worker %d desconectado. Abortando query %d.", w->worker_id, query_afectada->id);
+        log_error(logger, "Worker %d desconectado. Abortando query %d.", worker_id_desconectado, query_afectada->id);
         query_afectada->estado = EXIT;
         qc_notificar_fin_error(query_afectada);
         free(query_afectada);
