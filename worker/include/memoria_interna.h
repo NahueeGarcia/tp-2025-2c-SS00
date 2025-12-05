@@ -25,7 +25,6 @@ typedef struct
     int frame;
     bool bit_uso;
     bool bit_modificado;
-    t_temporal* timestamp;   // solo para LRU
 } t_pagina;
 
 typedef struct{
@@ -43,6 +42,7 @@ typedef struct
     int cantidad_frames;                        // tamanio_memoria / tamanio_pagina
     bool* frames_libres;                        // array de flags: true = ocupado, false = libre
     t_pagina** paginas_por_frame;               // Array de punteros a t_pagina, indexado por frame
+    t_list* cola_lru;                           // Lista de t_pagina* para el algoritmo LRU
 } t_mem_interna;
 
 extern t_mem_interna* mem_interna;

@@ -22,6 +22,7 @@ t_mem_interna* iniciar_memoria_interna(){
     mem_interna->cantidad_frames = mem_interna->tamanio_memoria / tamanio_pagina;
     mem_interna->frames_libres = calloc(mem_interna->cantidad_frames, sizeof(bool));
     mem_interna->paginas_por_frame = calloc(mem_interna->cantidad_frames, sizeof(t_pagina*));
+    mem_interna->cola_lru = (mem_interna->algoritmo_reemplazo == LRU) ? list_create() : NULL;
 
     return mem_interna;
 }
@@ -35,7 +36,6 @@ t_pagina* crear_pagina(t_mem_interna* memoria_interna, int frame, void* contenid
     pag->frame  = frame;
     pag->bit_uso = 1;
     pag->bit_modificado = 0;
-    pag->timestamp = temporal_create();
 
     // Copiar contenido al frame físico de forma segura
     size_t contenido_len = strlen(contenido);
@@ -50,6 +50,10 @@ t_pagina* crear_pagina(t_mem_interna* memoria_interna, int frame, void* contenid
     // Marcar el frame como ocupado
     memoria_interna->frames_libres[frame] = 1;
     memoria_interna->paginas_por_frame[frame] = pag;
+
+    if (memoria_interna->algoritmo_reemplazo == LRU) {
+        list_add(memoria_interna->cola_lru, pag);
+    }
 
     return pag;
 }
@@ -113,6 +117,18 @@ t_tabla_paginas* obtener_tabla_paginas(t_mem_interna* memoria_interna, char* fil
     return tabla_paginas;
 }
 
+// Mueve una página al final de la cola de LRU
+static void _actualizar_en_cola_lru(t_pagina* pagina) {
+    if (mem_interna->algoritmo_reemplazo != LRU) return;
+
+    bool _es_la_pagina(void* elem) {
+        return elem == pagina;
+    }
+
+    list_remove_by_condition(mem_interna->cola_lru, _es_la_pagina);
+    list_add(mem_interna->cola_lru, pagina);
+}
+
 // Busca una página dentro de una tabla por número de página
 t_pagina* obtener_pagina(t_tabla_paginas* tabla, int numero_pagina){
     bool buscar_pagina(void* elem){
@@ -127,11 +143,8 @@ t_pagina* obtener_pagina(t_tabla_paginas* tabla, int numero_pagina){
     if (pagina != NULL) {
         // Actualizar bit de uso para CLOCK-M
         pagina->bit_uso = 1;
-        // Actualizar timestamp para LRU
-        if (mem_interna->algoritmo_reemplazo == LRU) {
-            temporal_destroy(pagina->timestamp);
-            pagina->timestamp = temporal_create();
-        }
+        // Mover al final de la cola LRU
+        _actualizar_en_cola_lru(pagina);
         // Retardo por acceso a memoria
         usleep(config->retardo_memoria * 1000);
     }
@@ -144,22 +157,8 @@ t_pagina* elegir_pagina_victima(t_mem_interna* memoria_interna){
     int n = memoria_interna->cantidad_frames;
 
     if(algoritmo == LRU){
-        // Iniciar la víctima con la primera página que se encuentre
-        for (int i = 0; i < n; i++) {
-            if (memoria_interna->paginas_por_frame[i] != NULL) {
-                victima = memoria_interna->paginas_por_frame[i];
-                break;
-            }
-        }
-        if (victima == NULL) return NULL; // No hay páginas en memoria
-
-        // Buscar la página con el timestamp más bajo (la más vieja)
-        for(int i = 0; i < n; i++){
-            t_pagina* pagina_aux = memoria_interna->paginas_por_frame[i];
-            if(pagina_aux != NULL && (temporal_gettime(pagina_aux->timestamp) > temporal_gettime(victima->timestamp))){
-                victima = pagina_aux;
-            }
-        }
+        // La víctima es el primer elemento de la cola. Se remueve de la cola.
+        victima = list_remove(memoria_interna->cola_lru, 0);
         return victima;
     }
     else if(algoritmo == CLOCK_M){
@@ -270,7 +269,6 @@ t_data_reeemplazo_algoritmo* liberar_frame_victima(t_mem_interna* memoria_intern
     data_victima->numero_pagina = victima->numero_pagina;
 
     // Liberar recursos de la víctima
-    temporal_destroy(victima->timestamp);
     free(victima);
 
     // Marcar frame como libre
@@ -287,7 +285,6 @@ void liberar_tabla_paginas(void* elem){
     // Liberar cada página
     void liberar_pagina(void* elem_pag){
         t_pagina* pag = (t_pagina*) elem_pag;
-        temporal_destroy(pag->timestamp);
         free(pag); // no liberamos pag->contenido porque apunta a memoria_real
     }
 
@@ -313,6 +310,10 @@ void liberar_memoria_interna(t_mem_interna* memoria_interna){
     free(memoria_interna->frames_libres);
     free(memoria_interna->paginas_por_frame);
 
+    if (memoria_interna->cola_lru) {
+        list_destroy(memoria_interna->cola_lru);
+    }
+
     // Finalmente, liberar la estructura de memoria interna
     free(memoria_interna);
 }
@@ -325,11 +326,8 @@ void sobrescribir_pagina(t_pagina* pagina, char* contenido_modificado){
     memcpy(pagina->contenido, contenido_modificado, len);
     pagina->bit_modificado = 1;
     
-    // Actualizar timestamp solo si el algoritmo es LRU
-    if (mem_interna->algoritmo_reemplazo == LRU) {
-        temporal_destroy(pagina->timestamp);
-        pagina->timestamp = temporal_create();
-    }
+    // Mover al final de la cola LRU
+    _actualizar_en_cola_lru(pagina);
 
     // Retardo por acceso a memoria
     usleep(config->retardo_memoria * 1000);

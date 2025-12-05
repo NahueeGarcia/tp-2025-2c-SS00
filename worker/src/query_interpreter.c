@@ -331,7 +331,6 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
             free(cadena_modificada);
 
             free(pag_deserealizada->contenido);
-            temporal_destroy(pag_deserealizada->timestamp);
             free(pag_deserealizada);
 
             if(frame_liberado){
@@ -425,7 +424,6 @@ char* worker_read(char* file, char* tag, char* direccion_base, int tamanio, int 
                 pagina = crear_pagina(mem_interna, frame, pag_deserealizada->contenido, pag_deserealizada->numero_pagina);
                 
                 free(pag_deserealizada->contenido);
-                temporal_destroy(pag_deserealizada->timestamp);
                 free(pag_deserealizada);
 
                 if(frame_liberado){
@@ -648,6 +646,15 @@ void eliminar_query(int query_id) {
  }
 
 
+// Calcula la dirección física a partir de una dirección lógica
+static t_pagina* _buscar_pagina_para_direccion_fisica(t_tabla_paginas* tabla, int numero_pagina_buscada) {
+    bool _es_la_pagina_buscada(void* elem) {
+        t_pagina* pag = (t_pagina*) elem;
+        return pag->numero_pagina == numero_pagina_buscada;
+    }
+    return list_find(tabla->paginas, _es_la_pagina_buscada);
+}
+
 int obtener_direccion_fisica(int direccion_base, char* file, char* tag){
     int pagina_inicial = direccion_base / tamanio_pagina;
     int offset = direccion_base % tamanio_pagina;
@@ -655,7 +662,7 @@ int obtener_direccion_fisica(int direccion_base, char* file, char* tag){
     t_tabla_paginas* tabla = obtener_tabla_paginas(mem_interna, file, tag);
     if (!tabla) return -1;
 
-    t_pagina* pagina = obtener_pagina(tabla, pagina_inicial);
+    t_pagina* pagina = _buscar_pagina_para_direccion_fisica(tabla, pagina_inicial);
     if (!pagina) return -1;
 
     return pagina->frame * tamanio_pagina + offset;
@@ -901,7 +908,6 @@ t_pagina* deserealizar_pagina(t_buffer* paquete_pagina){
     pag->frame = -1;
     pag->bit_uso = 1; 
     pag->bit_modificado = 0;
-    pag->timestamp = temporal_create();
     
     return pag;
 }
