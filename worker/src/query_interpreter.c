@@ -320,29 +320,28 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
             // Log Obligatorio
             log_info(logger, "Query <%i>: - Memoria Miss - File: <%s> - Tag: <%s> - Pagina: <%i>", query_id, file, tag, pag_deserealizada->numero_pagina);
 
-            char* cadena_modificada = generar_cadena_modificada(pag_deserealizada, atoi(direccion_base), contenido, tamanio_pagina);
             bool frame_liberado = false;
             t_data_reeemplazo_algoritmo* data = NULL;
             int frame = buscar_frame_libre(mem_interna, &frame_liberado, &data, socket_storage, query_id);
-            t_pagina* pag = crear_pagina(mem_interna, frame, cadena_modificada, pag_deserealizada->numero_pagina);
+            // Se carga la página tal cual viene de storage. La modificación se hace después.
+            t_pagina* pag = crear_pagina(mem_interna, frame, pag_deserealizada->contenido, pag_deserealizada->numero_pagina);
 
-            pag->bit_modificado = 1;
-
-            free(cadena_modificada);
+            // El bit de modificado se setea en el siguiente bucle
+            // pag->bit_modificado = 1;
 
             free(pag_deserealizada->contenido);
             free(pag_deserealizada);
 
             if(frame_liberado){
                 // Log Obligatorio
-                log_info(logger, "Query <%i>: Se libera el Marco: <%i> perteneciente al - File: <%s> - Tag: <%s>", query_id, frame, file, tag);
+                log_info(logger, "Query <%i>: Se libera el Marco: <%i> perteneciente al - File: <%s> - Tag: <%s>", query_id, frame, data->file, data->tag);
 
                 // Log Obligatorio
                 log_info(logger, "## Query <%i>: Se reemplaza la página <%s:%s>/<%i> por la <%s:%s>/<%i>", query_id, data->file, data->tag, data->numero_pagina, file, tag, pag->numero_pagina);
 
                 remover_pagina_modificada_al_desalojar(data->file, data->tag, data->numero_pagina);
                 if(data) free(data);
-            }               
+            }
             else{
                 // Log Obligatorio
                 log_info(logger, "Query <%i>: Se asigna el Marco: <%i> a la Página: <%i> perteneciente al - File: <%s> - Tag: <%s>", query_id, frame, pag->numero_pagina, file, tag);
@@ -353,11 +352,14 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
 
             // Log Obligatorio
             log_info(logger, "Query <%i>: - Memoria Add - File: <%s> - Tag: <%s> - Pagina: <%i> - Marco: <%i>", query_id, file, tag, pag->numero_pagina, pag->frame);
-
-            list_remove_element(pags_necesarias, list_get(pags_faltantes, i));
         }
         list_destroy_and_destroy_elements(paginas_storage, (void*)destruir_buffer);
     }
+
+    int tamanio_contenido = strlen(contenido);
+    int bytes_restantes_por_escribir = tamanio_contenido;
+    int offset_contenido = 0;
+    int dir_base_int = atoi(direccion_base);
 
     for(int j = 0; j < list_size(pags_necesarias); j++){
         t_tabla_paginas* tabla = obtener_tabla_paginas(mem_interna, file, tag);
@@ -368,10 +370,23 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
             continue;
         }
         
-        log_debug(logger, "Query <%i>: Sobrescribiendo página %d (en memoria) para File: <%s> Tag: <%s>", query_id, pagina->numero_pagina, file, tag);
-        char* cadena_modificada = generar_cadena_modificada(pagina, atoi(direccion_base), contenido, tamanio_pagina);
-        sobrescribir_pagina(pagina, cadena_modificada);
-        free(cadena_modificada);
+        int direccion_absoluta_actual = dir_base_int + offset_contenido;
+        int offset_en_pagina = direccion_absoluta_actual % tamanio_pagina;
+
+        int bytes_a_escribir_en_esta_pagina = tamanio_pagina - offset_en_pagina;
+        if (bytes_a_escribir_en_esta_pagina > bytes_restantes_por_escribir) {
+            bytes_a_escribir_en_esta_pagina = bytes_restantes_por_escribir;
+        }
+
+        if (bytes_a_escribir_en_esta_pagina > 0) {
+            log_info(logger, "Query <%i>: Escribiendo %d bytes en página %d (Frame %d) para File: <%s> Tag: <%s>", 
+                      query_id, bytes_a_escribir_en_esta_pagina, pagina->numero_pagina, pagina->frame, file, tag);
+            memcpy(pagina->contenido + offset_en_pagina, contenido + offset_contenido, bytes_a_escribir_en_esta_pagina);
+            pagina->bit_modificado = 1;
+
+            offset_contenido += bytes_a_escribir_en_esta_pagina;
+            bytes_restantes_por_escribir -= bytes_a_escribir_en_esta_pagina;
+        }
     }
 
     // Asegurarse de que pags_para_registrar sea agregado una única vez por cada worker_write
