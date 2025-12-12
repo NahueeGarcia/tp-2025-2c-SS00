@@ -326,8 +326,7 @@ void worker_write(char* file, char* tag, char* direccion_base, char* contenido, 
             // Se carga la página tal cual viene de storage. La modificación se hace después.
             t_pagina* pag = crear_pagina(mem_interna, frame, pag_deserealizada->contenido, pag_deserealizada->numero_pagina);
 
-            // El bit de modificado se setea en el siguiente bucle
-            // pag->bit_modificado = 1;
+            pag->bit_modificado = 1;
 
             free(pag_deserealizada->contenido);
             free(pag_deserealizada);
